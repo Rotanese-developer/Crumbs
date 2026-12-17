@@ -12,6 +12,23 @@ Every point is labelled:
 
 ---
 
+## 0. Status: the move is done (17 Dec 2026) **[Verified]**
+
+- **This repository** holds Crumbs 1.1 on `main` (commit `989f92a`), laid out as in section 5A:
+  - `app/` is byte-for-byte the old `crumbs/` folder (same offline stamp, `9086c00d68cd`);
+  - tests, tools and the "Publish app" workflow are simplified to one app, which publishes `app/`;
+  - MIT license with "Copyright (c) 2026 Rotanese-developer" (the owner chose this in chat on 17 Dec 2026);
+  - the research report's paths and address are updated.
+- **Tests, run here before pushing:** check-syntax 7 files; unit tests 40/40; browser tests 43/43 (served from `/Crumbs/`, as GitHub Pages serves it); `stamp-sw --check` up to date.
+  - The old "Crumbs next to Mindloft" browser test was replaced: it now checks that Crumbs clears only its own old `crumbs-` caches and leaves other apps' caches (such as `mindloft-…`) and the `mindloft` database alone. Breaking that rule in `sw.js` on purpose made the test fail.
+- **Mindloft:** the Crumbs files were removed in commit `b9dd78b` on `main` (section 5B), in the same session, at the owner's choice ("do both now"). Mindloft's own `app/` is unchanged. Its suite: 62/62 unit, 95/95 browser tests, offline stamp `212c6652cc4a` (unchanged).
+  - Kept on purpose: the comment in Mindloft's `app/sw.js` that mentions Crumbs. Editing it would show every installed Mindloft an "update" for nothing.
+- **Pages is not on yet.** The first "Publish app" run passed its checks and failed at "configure-pages" with "Get Pages site failed" because Pages isn't enabled for this repository. The owner turns it on (section 5A, step 6) and re-runs the workflow.
+- **Still unchecked:** the new address once it's live, its exact capitalisation, and a real iPhone.
+- The old address, `/Mindloft/crumbs/`, now returns 404 (checked after Mindloft's publish run succeeded). Live Mindloft still opens without errors and kept its version. Nothing is lost: no food was logged.
+
+---
+
 ## 1. The task
 
 Move the Crumbs food log out of the Mindloft repository and into this repository, so it works on its own. Then remove every Crumbs file from Mindloft. **[Owner]**
@@ -25,7 +42,7 @@ Move the Crumbs food log out of the Mindloft repository and into this repository
 ## 2. About the owner (stable preferences)
 
 - **Name:** the owner goes by **Rotanese-developer** on GitHub. That is a pen name. Never write their real name or email into files, commits or the license.
-- **License:** use the pen name in the license too. The MIT license with "Copyright (c) 2026 Rotanese-developer", like Mindloft. **[Assumption: the owner hasn't confirmed the license for Crumbs]**
+- **License:** use the pen name in the license too. The MIT license with "Copyright (c) 2026 Rotanese-developer", like Mindloft. **[Owner: confirmed in chat on 17 Dec 2026]**
 - **Use:** personal use, on an iPhone (Home Screen web app) and a Windows PC. No App Store.
 - **Privacy rules:** no analytics, no trackers, no ads, and no third-party calls unless the owner authorizes them. Data stays on the device.
 - **Secrets:** never put API keys or tokens in code, docs or logs. If the owner pastes one in chat, tell them to replace it.
@@ -37,8 +54,8 @@ Move the Crumbs food log out of the Mindloft repository and into this repository
 
 ## 3. What Crumbs is now **[Verified]**
 
-- **Where it lives:** in the Mindloft repo, `Rotanese-developer/Mindloft`, in the folder `crumbs/`.
-- **Where it's published:** https://rotanese-developer.github.io/Mindloft/crumbs/, by Mindloft's "Publish app" workflow.
+- **Where it lived:** in the Mindloft repo, `Rotanese-developer/Mindloft`, in the folder `crumbs/`. **Now:** `app/` in this repository (see section 0).
+- **Where it was published:** https://rotanese-developer.github.io/Mindloft/crumbs/, by Mindloft's "Publish app" workflow. **Now:** this repository's own "Publish app" workflow, at https://rotanese-developer.github.io/Crumbs/ once Pages is on.
 - **Its tests pass**, run in the Mindloft repo on 17 Dec 2026:
   - unit tests (`tests/unit/crumbs-*.test.mjs`): 40/40 pass;
   - browser tests (`tests/e2e/crumbs.test.mjs`): 43/43 pass.
@@ -138,5 +155,5 @@ Then:
 - **Not yet tested:**
   - a real iPhone;
   - the new Pages address;
-  - the license choice (see section 2).
+  - ~~the license choice (see section 2)~~: confirmed, MIT.
 - **Access:** the cloud session can push to `Rotanese-developer/Crumbs` and `Rotanese-developer/Mindloft`. Many other web hosts are blocked by its network rules.
