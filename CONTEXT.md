@@ -1,0 +1,142 @@
+# Crumbs: handoff context
+
+For the Claude chat "Food tracking app for iPhone", which builds Crumbs.
+
+This file holds what that chat needs to know, so the owner doesn't have to repeat it. It was written on 17 Dec 2026 by the Mindloft chat.
+
+Every point is labelled:
+- **[Verified]**: checked on 17 Dec 2026, in the repositories or by running the tests.
+- **[Owner]**: the owner said it in chat.
+- **[Assumption]**: not confirmed yet. Confirm it before relying on it.
+- **[Recommendation]**: a suggestion, not a decision.
+
+---
+
+## 1. The task
+
+Move the Crumbs food log out of the Mindloft repository and into this repository, so it works on its own. Then remove every Crumbs file from Mindloft. **[Owner]**
+
+- **Who does it:** this chat, the one that built Crumbs. The Mindloft chat only wrote this file. **[Owner]**
+- **Name:** keep "Crumbs". The repository is `Rotanese-developer/Crumbs`. It is **public** and holds only `README.md` and this file. **[Owner] [Verified]**
+- **Remove from Mindloft:** only the Crumbs files, listed in section 5. Mindloft's own app and files must stay exactly as they are. **[Owner, confirmed in chat]**
+- **No food data has been logged yet**, so nothing on the phone needs moving. **[Owner]**
+- **No pull request.** Push straight to this repository's default branch, `main`. **[Owner]**
+
+## 2. About the owner (stable preferences)
+
+- **Name:** the owner goes by **Rotanese-developer** on GitHub. That is a pen name. Never write their real name or email into files, commits or the license.
+- **License:** use the pen name in the license too. The MIT license with "Copyright (c) 2026 Rotanese-developer", like Mindloft. **[Assumption: the owner hasn't confirmed the license for Crumbs]**
+- **Use:** personal use, on an iPhone (Home Screen web app) and a Windows PC. No App Store.
+- **Privacy rules:** no analytics, no trackers, no ads, and no third-party calls unless the owner authorizes them. Data stays on the device.
+- **Secrets:** never put API keys or tokens in code, docs or logs. If the owner pastes one in chat, tell them to replace it.
+- **Ask first** before anything destructive or outward-facing: force pushes, deleting files on GitHub, or anything that costs money.
+- **Tests:** never claim a test passed unless you ran it. Report what you couldn't check.
+- **Copyright:** copy ideas only, never other apps' code, text, icons or images. Do not copy anything from MyFitnessPal, which Crumbs mentions only by name. The owner asked for this to be done carefully, so flag anything uncertain.
+- **The owner's prompts:** they often paste a long "high-precision" prompt. They like plain language, and 3–5 clarifying questions before big tasks when they ask for them.
+- **Commits:** author them as `Claude <noreply@anthropic.com>`. Use the trailers the session gives you. Don't put model names in files.
+
+## 3. What Crumbs is now **[Verified]**
+
+- **Where it lives:** in the Mindloft repo, `Rotanese-developer/Mindloft`, in the folder `crumbs/`.
+- **Where it's published:** https://rotanese-developer.github.io/Mindloft/crumbs/, by Mindloft's "Publish app" workflow.
+- **Its tests pass**, run in the Mindloft repo on 17 Dec 2026:
+  - unit tests (`tests/unit/crumbs-*.test.mjs`): 40/40 pass;
+  - browser tests (`tests/e2e/crumbs.test.mjs`): 43/43 pass.
+- **What the app is:** a no-build, no-dependency web app (PWA) in plain HTML, CSS and JS modules. Full feature list: section "Also in this repository: Crumbs" of Mindloft's `README.md`. In short:
+  - two-tap logging from about 1,090 foods in 31 categories, plus 62 seasonings;
+  - portions with conversions and hand sizes;
+  - saved meals;
+  - "anything since?" hints;
+  - an evening memory check;
+  - a MyFitnessPal checklist;
+  - reminder text for Calendar or Reminders;
+  - backup, restore and CSV export.
+- **App files:**
+  - `crumbs/index.html`, `manifest.webmanifest` (relative `start_url "./#/add"`, `scope "./"`), `sw.js`, `css/app.css`;
+  - `icons/` (svg, 32, 180, 192, 512, maskable 512);
+  - `js/`: `catalog.js` (foods), `units.js` (portions), `logic.js` (search, days, memory check, export, backup merge), `db.js`, `ui.js`, `main.js` (screens).
+- **Research:** `docs/CRUMBS-RESEARCH-REPORT.md`. It refers to "`crumbs/` of this repository", so update that wording after the move.
+- **Storage names:** the database is `crumbs`; the offline cache is `crumbs-<VERSION>`. The service worker deletes only caches starting with `crumbs-`.
+
+## 4. The browser storage fact that matters **[Verified]**
+
+Both apps are on the same origin, `rotanese-developer.github.io`, before and after the move. So they share IndexedDB and the cache store.
+
+This is safe today because their names never clash:
+- the databases are `crumbs` and `mindloft`;
+- Crumbs only deletes caches starting with `crumbs-`, and Mindloft only those starting with `mindloft-`.
+
+**Keep it that way:** never rename the Crumbs database or the cache prefix to anything starting with `mindloft`.
+
+**On the iPhone:**
+- A Home Screen web app keeps its data separate from Safari, so always open it from its icon.
+- The new address means a new Home Screen icon. The owner should delete the old Crumbs icon and add the new one. With no data logged, that loses nothing.
+
+## 5. The move, step by step
+
+Do it in this order, so Crumbs is never offline.
+
+### A. Build this repository
+
+1. **Get a current copy of Mindloft.** Mindloft's history was **rewritten on 17 Dec 2026** to one commit, `f80699c`, to remove personal details.
+   - Branch `claude/sharp-cray-tw9g51` was moved to that same commit.
+   - Clone or reset fresh. Never push or merge the old commits back: `e5d5368`, `c75633c`, or anything older.
+2. **Suggested layout [Recommendation]:**
+
+   ```
+   app/        ← everything from Mindloft's crumbs/
+   docs/CRUMBS-RESEARCH-REPORT.md
+   tests/unit/crumbs-*.test.mjs   (fix import paths: ../../crumbs/js → ../../app/js)
+   tests/e2e/crumbs.test.mjs
+   tests/helpers/serve.mjs, browser.mjs   (single app at the base, no crumbs/ sub-path)
+   tools/check-syntax.mjs, tools/stamp-sw.mjs   (APPS = ['app'])
+   .github/workflows/pages.yml   (check job + deploy app/ only)
+   package.json, LICENSE, .gitignore, README.md, CONTEXT.md
+   ```
+
+   - The helpers, tools and workflow are copies of Mindloft's, written for two apps. Simplify them to one app.
+   - Mindloft's workflow uses: `actions/checkout@v4`, `setup-node@v4` (node 22), `configure-pages@v5`, `upload-pages-artifact@v3`, `deploy-pages@v4`.
+   - Its check job runs `check-syntax`, the unit tests and `stamp-sw --check`.
+3. **README:** take the Crumbs section of Mindloft's README and update the install address.
+4. **Run, and report real results:**
+   - `node tools/stamp-sw.mjs`;
+   - check-syntax, the unit tests, the e2e tests (`--test-concurrency=1`), and `stamp-sw --check`.
+   - Also open the app served from a sub-folder (`/Crumbs/`), the way GitHub Pages serves it.
+   - Playwright and Chromium are pre-installed in the cloud session.
+5. **Push to `main`.**
+6. **Turn on Pages (the owner does this).** The Pages API is blocked from the cloud session, so tell the owner to:
+   1. open **Settings → Pages → Source: GitHub Actions**;
+   2. then **Actions → Publish → Run workflow**.
+
+   The expected address is `https://rotanese-developer.github.io/Crumbs/`. **[Assumption: check the exact capitalisation once it's live]** `rotanese-developer.github.io` is reachable from the cloud session, so you can check it with curl.
+
+### B. Then clean Mindloft
+
+Only after Crumbs is live at its new address.
+
+Remove from `Rotanese-developer/Mindloft`:
+- `crumbs/` (the whole folder);
+- `tests/unit/crumbs-catalog.test.mjs`, `crumbs-logic.test.mjs`, `crumbs-units.test.mjs`, and `tests/e2e/crumbs.test.mjs`;
+- `docs/CRUMBS-RESEARCH-REPORT.md`;
+- in `README.md`: the "Also in this repository: Crumbs" section, and the Crumbs mentions in the developer section (`npm start`, `npm run stamp`, the `crumbs/js` and report lines);
+- in `.github/workflows/pages.yml`: the two Crumbs comment lines and the `crumbs` copy lines;
+- in `tools/check-syntax.mjs` and `tools/stamp-sw.mjs`: `crumbs` from the app list;
+- in `tests/helpers/serve.mjs` and `browser.mjs`: the `crumbs` route and the `app: 'crumbs'` option.
+
+Keep:
+- **`app/sw.js`'s navigation check** (it ignores pages outside Mindloft's own page). It's harmless, and removing it would force a needless Mindloft update. **[Recommendation]**
+- **`_site/` in `.gitignore`.** The workflow still builds `_site`.
+
+Then:
+- run Mindloft's full suite, `npm run test:all`, and report the numbers;
+- check that `git grep -i crumbs` finds nothing unexpected;
+- this is a normal commit to `main`. No force push is needed.
+
+## 6. Open items and limits
+
+- **The Mindloft chat has an open issue of its own:** the owner's iPhone doesn't show data synced from Windows. That chat is waiting for the owner's answers. Leave Mindloft's sync code alone.
+- **Not yet tested:**
+  - a real iPhone;
+  - the new Pages address;
+  - the license choice (see section 2).
+- **Access:** the cloud session can push to `Rotanese-developer/Crumbs` and `Rotanese-developer/Mindloft`. Many other web hosts are blocked by its network rules.
