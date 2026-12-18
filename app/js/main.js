@@ -4,15 +4,17 @@
 //   #/day[/YYYY-MM-DD]                 one day, by meal, with "entered in MyFitnessPal" checkboxes
 //   #/review/YYYY-MM-DD[?step=2]       end-of-day memory check, then the MyFitnessPal checklist
 //   #/history                          past days
-//   #/more, #/foods                    reminders, habits, your foods, settings, backup
+//   #/more, #/foods                    reminders, habits, your foods, settings, sync, backup
+//   #/selftest                         checks that this browser can run Crumbs (for Dia, Chrome, …)
 
 import * as DB from './db.js';
 import { FOODS, CATEGORIES, CATEGORY_BY_ID, EMOJI_PALETTE, slugify } from './catalog.js';
 import { ALL_UNITS, formatAmount, formatQty, quickAmounts, stepFor, parseQty, unitLabel, portionHint, altAmount, handOptions } from './units.js';
 import * as L from './logic.js';
+import * as Sync from './sync.js';
 import { h, fill, icon, openSheet, closeAllSheets, anySheetOpen, confirmBox, toast, copyText, saveFile, pickFile, downscalePhoto } from './ui.js';
 
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 
 const state = {
   settings: { ...L.DEFAULT_SETTINGS },
@@ -48,6 +50,7 @@ async function boot() {
     state.meta = meta || {};
     state.meals = (meals || []).map(L.cleanMeal).filter(Boolean);
     setCustomFoods(custom);
+    await loadSync();
   } catch (e) {
     view().replaceChildren(h('div', { class: 'page' }, h('div', { class: 'card error' },
       h('h2', null, 'Crumbs can’t open its storage'),
@@ -61,6 +64,9 @@ async function boot() {
   await render();
   registerServiceWorker();
   updateBadge();
+  DB.onEntriesChanged(() => scheduleSync());
+  window.addEventListener('online', () => scheduleSync(1000));
+  if (sync.cfg) scheduleSync(1500);
 }
 
 function setCustomFoods(list) {
@@ -107,6 +113,7 @@ async function render({ keepScroll = false } = {}) {
     else if (name === 'history') el = await historyView();
     else if (name === 'more') el = await moreView();
     else if (name === 'foods') { el = await foodsView(); tab = 'more'; }
+    else if (name === 'selftest') { el = await selfTestView(); tab = 'more'; }
     else { history.replaceState(null, '', '#/add'); return render(); }
   } catch (e) {
     console.error(e);
@@ -1088,7 +1095,7 @@ async function moreView() {
   const lastBackup = state.meta.lastBackupAt ? new Date(state.meta.lastBackupAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'never';
   const dataCard = h('section', { class: 'card' },
     h('h2', null, 'Your data'),
-    h('p', null, `${all.length} ${all.length === 1 ? 'entry' : 'entries'}, ${state.custom.length} of your own ${state.custom.length === 1 ? 'food' : 'foods'}, ${state.meals.length} saved ${state.meals.length === 1 ? 'meal' : 'meals'}. Stored only on this device. Last backup: ${lastBackup}.`),
+    h('p', null, `${all.length} ${all.length === 1 ? 'entry' : 'entries'}, ${state.custom.length} of your own ${state.custom.length === 1 ? 'food' : 'foods'}, ${state.meals.length} saved ${state.meals.length === 1 ? 'meal' : 'meals'}. ${sync.cfg ? `Stored on this device; entries also sync to ${sync.cfg.owner}/${sync.cfg.repo}.` : 'Stored only on this device.'} Last backup: ${lastBackup}.`),
     h('p', { class: persisted ? 'ok' : 'warn' }, persisted ? '✓ Your iPhone has agreed to keep this data.' : 'Your iPhone may clear website data you don’t use for a while. Adding Crumbs to the Home Screen and making a backup now and then keeps it safe.'),
     h('div', { class: 'stack' },
       h('button', { class: 'btn', type: 'button', onclick: backup }, 'Back up (save a file)'),
@@ -1099,11 +1106,12 @@ async function moreView() {
   return h('div', { class: 'page more' }, header('More'),
     remindersCard, planCard, installCard,
     h('a', { class: 'card link-card', href: '#/foods' }, h('span', { 'aria-hidden': 'true' }, '⭐'), h('span', null, h('strong', null, 'Your foods and meals'), h('br'), h('span', { class: 'muted' }, `${state.custom.length} ${state.custom.length === 1 ? 'food' : 'foods'}, ${state.meals.length} ${state.meals.length === 1 ? 'meal' : 'meals'} · add what the list doesn’t have`)), icon('next', 18)),
-    settingsCard, dataCard,
+    settingsCard, syncCard(), dataCard,
+    h('a', { class: 'card link-card', href: '#/selftest' }, h('span', { 'aria-hidden': 'true' }, '🩺'), h('span', null, h('strong', null, 'Check this browser'), h('br'), h('span', { class: 'muted' }, 'Tests storage, offline use and sync here, for example in Dia or Chrome')), icon('next', 18)),
     h('section', { class: 'card about' },
       h('h2', null, 'About Crumbs'),
       h('p', null, `Crumbs helps you remember what you ate so you can enter it in your food diary. It has ${FOODS.length.toLocaleString('en-US')} foods, seasonings and sauces with icons and everyday portions. It doesn’t count calories: your diary app does that.`),
-      h('p', null, 'Not affiliated with MyFitnessPal. No account, no ads, no tracking. Nothing you log leaves this device unless you export it.'),
+      h('p', null, 'Not affiliated with MyFitnessPal. No account, no ads, no tracking. Nothing you log leaves this device unless you export it or turn on sync to your own private GitHub repository.'),
       h('p', { class: 'muted' }, `Version ${APP_VERSION}. Not medical or nutrition advice.`)));
 }
 
@@ -1168,7 +1176,10 @@ async function exportCSV() {
 }
 
 async function wipeAll() {
-  if (!await confirmBox('Delete everything?', 'This removes every entry, photo, your foods and settings from this device. It can’t be undone. Make a backup first if you might want it back.', { ok: 'Delete everything', danger: true })) return;
+  const synced = sync.cfg ? ` Sync is turned off on this device; the copy in ${sync.cfg.owner}/${sync.cfg.repo} on GitHub is kept.` : '';
+  if (!await confirmBox('Delete everything?', 'This removes every entry, photo, your foods and settings from this device. It can’t be undone. Make a backup first if you might want it back.' + synced, { ok: 'Delete everything', danger: true })) return;
+  clearTimeout(sync.timer);
+  sync.cfg = null; sync.state = {}; sync.lastAt = null; sync.lastError = '';
   await DB.wipe();
   Object.assign(state, { settings: { ...L.DEFAULT_SETTINGS }, usage: {}, days: {}, plan: { when: '', then: '', evening: '' }, meta: {}, meals: [], lastLogged: null, addQuery: '', nudgeHiddenFor: '' });
   try { if ('clearAppBadge' in navigator) await navigator.clearAppBadge(); } catch { /* ignore */ }
@@ -1217,6 +1228,237 @@ async function foodsView() {
       : h('p', { class: 'muted center' }, 'None yet. Search for something on the Add screen and tap “Save as my food”.'));
 }
 
+// ---------------------------------------------------------------- sync to GitHub (optional)
+
+// Your entries, saved as one readable JSON file per day in a PRIVATE GitHub repository you own.
+// The repository name and access token are kept in this browser only (never in backups).
+const sync = { cfg: null, state: {}, lastAt: null, lastError: '', running: null, again: false, timer: 0, pending: false, authWarned: false, statusEl: null };
+
+async function loadSync() {
+  const cfg = await DB.getKV('sync', null);
+  sync.cfg = cfg && cfg.owner && cfg.repo && cfg.token ? cfg : null;
+  sync.state = (await DB.getKV('syncState', {})) || {};
+  sync.lastAt = sync.state.lastSyncAt || null;
+}
+
+function deviceLabel() {
+  const ua = navigator.userAgent;
+  return /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : 'a browser';
+}
+
+/** Sync a few seconds after a change, so several quick taps become one save. */
+function scheduleSync(ms = 4000) {
+  if (!sync.cfg) return;
+  clearTimeout(sync.timer);
+  sync.pending = true;
+  sync.timer = setTimeout(() => runSync(), ms);
+}
+
+function syncSummary(r) {
+  const parts = [];
+  if (r.uploaded) parts.push(`${r.uploaded} saved to GitHub`);
+  if (r.removedThere) parts.push(`${r.removedThere} removed there`);
+  if (r.downloaded) parts.push(`${r.downloaded} brought in`);
+  if (r.removedHere) parts.push(`${r.removedHere} removed here`);
+  return parts.length ? `Synced: ${parts.join(', ')}.` : 'Synced. Everything was already up to date.';
+}
+
+async function runSync({ quiet = true } = {}) {
+  if (!sync.cfg) return null;
+  if (sync.running) { sync.again = true; return sync.running; }
+  clearTimeout(sync.timer);
+  sync.pending = false;
+  if (quiet && navigator.onLine === false) { sync.pending = true; return null; }
+  sync.running = (async () => {
+    paintSyncStatus('Syncing…');
+    try {
+      const out = await Sync.sync({
+        client: new Sync.GitHubClient({ token: sync.cfg.token, owner: sync.cfg.owner, repo: sync.cfg.repo }),
+        state: sync.state, deviceLabel: deviceLabel(),
+        entries: () => DB.allEntries(),
+        apply: (changes) => DB.applySync(changes),
+      });
+      if (!sync.cfg) return null; // turned off while it ran
+      sync.state = out.state; sync.lastAt = out.state.lastSyncAt; sync.lastError = '';
+      await DB.setKV('syncState', sync.state);
+      if (out.report.downloaded || out.report.removedHere) { updateBadge(); if (!anySheetOpen() && !location.hash.startsWith('#/more')) refresh(); }
+      if (!quiet) toast(syncSummary(out.report));
+      return out.report;
+    } catch (e) {
+      sync.lastError = (e && e.message) || String(e);
+      if (!quiet) toast(sync.lastError, { ms: 9000 });
+      else if (e && e.kind === 'auth' && !sync.authWarned) { sync.authWarned = true; toast(`Sync to GitHub stopped: ${sync.lastError}`, { ms: 10000 }); }
+      return null;
+    } finally {
+      sync.running = null;
+      paintSyncStatus();
+      if (sync.again) { sync.again = false; scheduleSync(500); }
+    }
+  })();
+  return sync.running;
+}
+
+function syncStatusText() {
+  if (sync.lastError) return '⚠️ ' + sync.lastError;
+  if (!sync.lastAt) return 'Not synced yet.';
+  const d = new Date(sync.lastAt);
+  const sameDay = d.toDateString() === new Date().toDateString();
+  return `✓ Last synced ${sameDay ? 'today' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} at ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.`;
+}
+
+function paintSyncStatus(text) {
+  const el = sync.statusEl;
+  if (!el) return; // also fills a card that is about to be shown
+  el.textContent = text || syncStatusText();
+  el.className = 'sync-status ' + (text ? 'muted' : sync.lastError ? 'warn' : 'ok');
+}
+
+function syncCard() {
+  if (!sync.cfg) {
+    sync.statusEl = null;
+    return h('section', { class: 'card', id: 'sync' },
+      h('h2', null, h('span', { 'aria-hidden': 'true' }, '☁️ '), 'Sync to GitHub (private)'),
+      h('p', null, 'Saves what you log to a private GitHub repository you own, as one readable file per day. Your other browsers and devices get it too, and you can look back at any week, or ask Claude to read it.'),
+      h('p', { class: 'muted' }, 'Photos, settings, saved meals and usual portions stay on this device.'),
+      h('div', { class: 'stack' }, h('button', { class: 'btn primary', type: 'button', onclick: syncSetupSheet }, 'Set up sync')));
+  }
+  const { owner, repo } = sync.cfg;
+  sync.statusEl = h('p', { class: 'sync-status', role: 'status' });
+  const card = h('section', { class: 'card', id: 'sync' },
+    h('h2', null, h('span', { 'aria-hidden': 'true' }, '☁️ '), 'Sync to GitHub (private)'),
+    h('p', null, 'Your entries sync to ', h('a', { href: `https://github.com/${owner}/${repo}`, target: '_blank', rel: 'noopener noreferrer' }, `${owner}/${repo}`), ' a few seconds after each change, and when you open Crumbs.'),
+    sync.statusEl,
+    h('div', { class: 'stack' },
+      h('button', { class: 'btn', type: 'button', onclick: async () => { await runSync({ quiet: false }); paintSyncStatus(); } }, 'Sync now'),
+      h('button', { class: 'btn ghost', type: 'button', onclick: async () => {
+        if (!await confirmBox('Turn off sync?', `Crumbs stops syncing on this device and forgets the access token. Your entries stay here, and the copy in ${owner}/${repo} stays on GitHub.`, { ok: 'Turn off' })) return;
+        clearTimeout(sync.timer);
+        sync.cfg = null; sync.state = {}; sync.lastAt = null; sync.lastError = '';
+        await DB.setKV('sync', null); await DB.setKV('syncState', {});
+        toast('Sync is off on this device.');
+        refresh();
+      } }, 'Turn off sync')),
+    h('p', { class: 'muted' }, 'Photos, settings, saved meals and usual portions stay on this device. The access token is kept in this browser only and isn’t in backups.'));
+  paintSyncStatus(sync.running ? 'Syncing…' : undefined);
+  return card;
+}
+
+function syncSetupSheet() {
+  return openSheet('Sync to GitHub', (close) => {
+    const repoIn = h('input', { class: 'field', type: 'text', placeholder: 'your-name/crumbs-data', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'Repository' });
+    const tokenIn = h('input', { class: 'field', type: 'password', placeholder: 'github_pat_…', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'Access token' });
+    const err = h('p', { class: 'form-error', role: 'alert' });
+    const go = h('button', { type: 'submit', class: 'btn primary big' }, 'Connect and sync');
+    return h('form', { class: 'log-form', onsubmit: async (e) => {
+      e.preventDefault();
+      err.textContent = '';
+      const where = Sync.parseRepo(repoIn.value);
+      const token = tokenIn.value.trim();
+      if (!where) { err.textContent = 'Type the repository as owner/name, for example your-name/crumbs-data.'; return; }
+      if (token.length < 20) { err.textContent = 'Paste the access token from GitHub.'; return; }
+      go.disabled = true; go.textContent = 'Checking…';
+      try {
+        const info = await Sync.checkRepo(new Sync.GitHubClient({ token, ...where }));
+        if (!info.private) { err.textContent = `${info.fullName} is public: anyone could read your food log. Make it private on GitHub (Settings → Danger Zone → Change visibility), or use a private repository.`; return; }
+        if (!info.canPush) { err.textContent = 'This token can read the repository but not save to it. Give it “Contents: Read and write”.'; return; }
+        sync.cfg = { owner: where.owner, repo: where.repo, token, connectedAt: new Date().toISOString() };
+        sync.state = {}; sync.lastAt = null; sync.lastError = ''; sync.authWarned = false;
+        await DB.setKV('sync', sync.cfg); await DB.setKV('syncState', {});
+        close(true);
+        const r = await runSync({ quiet: false });
+        refresh();
+        if (r) await requestPersist();
+      } catch (ex) {
+        err.textContent = (ex && ex.message) || String(ex);
+      } finally { go.disabled = false; go.textContent = 'Connect and sync'; }
+    } },
+      h('p', null, 'You need a ', h('strong', null, 'private'), ' GitHub repository for your food log, and an access token that may only change that repository.'),
+      h('details', null, h('summary', null, 'How to make the access token (2 minutes)'),
+        h('ol', null,
+          h('li', null, 'On GitHub, open ', h('a', { href: 'https://github.com/settings/personal-access-tokens/new', target: '_blank', rel: 'noopener noreferrer' }, 'Settings → Developer settings → Fine-grained tokens → Generate new token'), '.'),
+          h('li', null, 'Name it “Crumbs”. Pick an expiration (when it runs out, make a new one and connect again).'),
+          h('li', null, 'Repository access: Only select repositories, and pick your food-log repository.'),
+          h('li', null, 'Permissions: Repository permissions → Contents → Read and write.'),
+          h('li', null, 'Generate the token, copy it, and paste it below. GitHub shows it only once.'))),
+      h('label', { class: 'mini' }, h('span', null, 'Repository (owner/name)'), repoIn),
+      h('label', { class: 'mini' }, h('span', null, 'Access token'), tokenIn),
+      h('p', { class: 'muted' }, 'The token is kept in this browser only. It isn’t in backups or exports, and Crumbs sends it only to GitHub.'),
+      err,
+      h('div', { class: 'sheet-actions' }, go));
+  });
+}
+
+// ---------------------------------------------------------------- browser self-test
+
+/** Checks one browser (Safari, Dia, Chrome…) can run Crumbs: storage, offline copy, features. */
+async function selfTestView() {
+  const results = [];
+  const add = (name, status, detail) => results.push({ name, status, detail });
+  const ua = navigator.userAgent;
+  add('Browser', 'info', ua);
+  add('Opened from the Home Screen', isStandalone() ? 'pass' : 'warn',
+    isStandalone() ? 'Yes: full screen, with its own storage.' : 'No, in a browser tab. That works, but the Home Screen icon keeps a separate copy of your data and is more likely to be kept by iPhone.');
+  try {
+    const mark = { at: new Date().toISOString(), n: Math.random() };
+    await DB.setKV('selftest', mark);
+    const back = await DB.getKV('selftest');
+    add('Saving and reading back (IndexedDB)', back && back.n === mark.n ? 'pass' : 'fail', back && back.n === mark.n ? 'Works.' : 'What was saved did not come back.');
+  } catch (e) { add('Saving and reading back (IndexedDB)', 'fail', String(e && e.message || e)); }
+  try {
+    const n = (await DB.allEntries()).length;
+    add('Your entries in this browser', 'info', `${n} ${n === 1 ? 'entry' : 'entries'}.`);
+  } catch { /* reported above */ }
+  if (navigator.storage && navigator.storage.persisted) {
+    const kept = await navigator.storage.persisted().catch(() => false);
+    add('Browser promises to keep the data', kept ? 'pass' : 'warn', kept ? 'Yes.' : 'Not yet. The browser may clear it if storage runs low or it goes unused for weeks. Use it from the Home Screen, back up, or turn on sync.');
+  } else add('Browser promises to keep the data', 'warn', 'This browser can’t say. Back up now and then, or turn on sync.');
+  if (navigator.storage && navigator.storage.estimate) {
+    try { const est = await navigator.storage.estimate(); add('Storage space', 'info', `${(est.usage / 1e6).toFixed(1)} MB used of about ${(est.quota / 1e9).toFixed(1)} GB allowed.`); } catch { /* optional */ }
+  }
+  // Offline copy: every file the service worker lists must be in its cache.
+  if (!('serviceWorker' in navigator)) add('Works offline', 'fail', 'This browser has no service workers, so Crumbs needs the internet each time.');
+  else if (!navigator.serviceWorker.controller) add('Works offline', 'warn', 'The offline copy isn’t active yet. Reload this page once while online, then check again.');
+  else {
+    try {
+      const src = await (await fetch('./sw.js', { cache: 'no-store' })).text();
+      const files = JSON.parse(/^const FILES = (.*);$/m.exec(src)[1]);
+      const version = /^const VERSION = '([^']+)';$/m.exec(src)[1];
+      const cache = await caches.open('crumbs-' + version);
+      let missing = 0;
+      for (const f of files) if (!(await cache.match(new URL(f, location.href).href, { ignoreSearch: true }))) missing++;
+      add('Works offline', missing ? 'warn' : 'pass', missing ? `${missing} of ${files.length} files aren’t saved yet. Reload once while online.` : `All ${files.length} app files are saved on this device (version ${version}).`);
+    } catch (e) { add('Works offline', 'warn', 'Couldn’t check the offline copy: ' + (e && e.message || e)); }
+  }
+  const hit = L.searchFoods('banana', state.foods, state.usage, 5)[0];
+  add('Food list and search', hit && /banana/i.test(hit.name) && FOODS.length > 1000 ? 'pass' : 'fail', `${FOODS.length.toLocaleString('en-US')} foods; searching “banana” finds ${hit ? hit.name : 'nothing'}.`);
+  add('Clock and day', 'info', `Now ${new Date().toLocaleString('en-US')} (${Intl.DateTimeFormat().resolvedOptions().timeZone}). Crumbs counts it as ${L.dayLabel(today(), today())}, ${today()}.`);
+  add('Copy to clipboard', navigator.clipboard && navigator.clipboard.writeText ? 'pass' : 'warn', navigator.clipboard && navigator.clipboard.writeText ? 'Available.' : 'Not available; Crumbs falls back to selecting the text.');
+  add('Saving files (backup, calendar)', navigator.share || 'download' in HTMLAnchorElement.prototype ? 'pass' : 'warn', navigator.share ? 'Uses the Share sheet.' : 'download' in HTMLAnchorElement.prototype ? 'Downloads the file.' : 'This browser may not save files.');
+  add('Number on the app icon', 'setAppBadge' in navigator ? 'pass' : 'info', 'setAppBadge' in navigator ? 'Available.' : 'Not available here (optional).');
+  if (!sync.cfg) add('Sync to GitHub', 'info', 'Not set up in this browser.');
+  else {
+    try {
+      const info = await Sync.checkRepo(new Sync.GitHubClient({ token: sync.cfg.token, owner: sync.cfg.owner, repo: sync.cfg.repo }));
+      add('Sync to GitHub', info.private && info.canPush ? 'pass' : 'warn', `${info.fullName}: ${info.private ? 'private' : 'PUBLIC'}, ${info.canPush ? 'can save' : 'read-only token'}. ${syncStatusText()}`);
+    } catch (e) { add('Sync to GitHub', 'fail', String(e && e.message || e)); }
+  }
+
+  const count = st => results.filter(r => r.status === st).length;
+  const sign = { pass: '✓', warn: '!', fail: '✗', info: 'i' };
+  const text = [`Crumbs ${APP_VERSION} self-test, ${new Date().toISOString()}`, `${count('pass')} passed, ${count('warn')} to check, ${count('fail')} failed`, '',
+    ...results.map(r => `${sign[r.status]} ${r.name}: ${r.detail}`)].join('\n');
+  return h('div', { class: 'page selftest' }, header('Check this browser', { back: { label: 'Back to More', run: () => go('#/more') } }),
+    h('section', { class: 'card' },
+      h('p', { class: count('fail') ? 'warn' : 'ok' }, h('strong', null, `${count('pass')} passed, ${count('warn')} to check, ${count('fail')} failed`)),
+      h('p', { class: 'muted' }, 'Run this in each browser you use (Safari, Dia, Chrome…). Each browser, and each Home Screen icon, keeps its own copy of your data unless sync is on.'),
+      h('div', { class: 'stack' },
+        h('button', { class: 'btn', type: 'button', onclick: async () => toast(await copyText(text) ? 'Results copied.' : 'Couldn’t copy on this device.') }, 'Copy results'),
+        h('button', { class: 'btn ghost', type: 'button', onclick: () => render() }, 'Run again'))),
+    h('ul', { class: 'st-list' }, results.map(r => h('li', { class: `st-row ${r.status}` },
+      h('span', { class: 'st-mark', 'aria-hidden': 'true' }, sign[r.status]),
+      h('span', null, h('strong', null, r.name), h('span', { class: 'visually-hidden' }, ` (${r.status === 'pass' ? 'passed' : r.status === 'warn' ? 'to check' : r.status === 'fail' ? 'failed' : 'information'})`), h('br'), h('span', { class: 'muted' }, r.detail))))));
+}
+
 // ---------------------------------------------------------------- offline updates
 
 function registerServiceWorker() {
@@ -1245,7 +1487,8 @@ function registerServiceWorker() {
 // When the app comes back from the background after midnight (or the day-start hour), redraw.
 let lastDay = null;
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible') return;
+  if (document.visibilityState === 'hidden') { if (sync.pending) runSync(); return; }
+  if (sync.cfg && (!sync.lastAt || Date.now() - Date.parse(sync.lastAt) > 60000)) scheduleSync(800);
   const d = today();
   if (lastDay && d !== lastDay && !anySheetOpen()) render({ keepScroll: false });
   lastDay = d;

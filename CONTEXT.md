@@ -27,6 +27,16 @@ Every point is labelled:
 - **Still unchecked:** the new address once it's live, its exact capitalisation, and a real iPhone.
 - The old address, `/Mindloft/crumbs/`, now returns 404 (checked after Mindloft's publish run succeeded). Live Mindloft still opens without errors and kept its version. Nothing is lost: no food was logged.
 
+### Update, 18 Dec 2026: version 1.2 **[Verified unless marked]**
+
+- **Pages is on.** The owner turned it on and ran the workflow; https://rotanese-developer.github.io/Crumbs/ is live (capital C; `/crumbs/` is 404).
+- **The owner's choices (in chat):** keep this repository public (a free account can't publish Pages from a private one); keep the food log in a SEPARATE private repository; sync it automatically; add a self-test page for other browsers such as Dia.
+- **Sync** (`app/js/sync.js`): one readable JSON file per day, `days/YYYY-MM/YYYY-MM-DD.json`, plus `crumbs-data.json` and a `README.md`, in a private repo the owner creates. Set up in More → Sync to GitHub with a fine-grained token (Contents: Read and write, that repo only). The token stays in the browser's IndexedDB (key `sync`), never in backups. Public repos are refused. CSP now allows `https://api.github.com`.
+  - To read the owner's log later: attach that repo to the session and read `days/…`. **[Assumption: the repo will be called `crumbs-data`; check.]**
+- **Self-test:** `#/selftest` (More → Check this browser).
+- **Tests:** unit 50/50 (10 new for sync, against `tests/helpers/fake-github.mjs`), browser 51/51 (8 new steps).
+- **Not tested:** Dia or Safari on a real iPhone (only Chromium is available in the cloud session); sync against the real GitHub API (tests use the fake).
+
 ---
 
 ## 1. The task

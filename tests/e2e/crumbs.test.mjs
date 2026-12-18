@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { openApp } from '../helpers/browser.mjs';
+import { fakeGitHub } from '../helpers/fake-github.mjs';
 
 const sheet = 'dialog.sheet[open]';
 
@@ -631,4 +632,113 @@ test('Crumbs: seasonings, add-ons, hand portions, saved meals, habit hints, remi
 
     assert.deepEqual(app.errors, []);
   } finally { await app.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('Crumbs: sync to a private GitHub repository, and the browser self-test', async (t) => {
+  const app = await openApp({ phone: true, base: '/Crumbs/' });
+  const { page } = app;
+  const fake = fakeGitHub({ owner: 'me', repo: 'crumbs-data', token: 'right-token-1234567890' });
+  const pub = fakeGitHub({ owner: 'me', repo: 'public-log', isPrivate: false, token: 'wrong-token-1234567890' });
+  // GitHub's API, answered by the fakes (the real one is never contacted).
+  await app.context.route('https://api.github.com/**', async (route) => {
+    const req = route.request();
+    const which = req.url().includes('/repos/me/public-log') ? pub : fake;
+    const res = await which.fetch(req.url(), { method: req.method(), headers: await req.allHeaders(), body: req.postData() || undefined });
+    await route.fulfill({ status: res.status, body: await res.text(), headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' } });
+  });
+  const today = await page.evaluate(() => { const d = new Date(); if (d.getHours() < 4) d.setDate(d.getDate() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
+  const dayFile = `days/${today.slice(0, 7)}/${today}.json`;
+  const waitFor = async (fn, what, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return; await page.waitForTimeout(200); } assert.fail('timed out waiting for ' + what); };
+  const checkText = async (name) => (await page.locator('.st-row', { hasText: name }).first().innerText()).replace(/\s+/g, ' ');
+  try {
+    await t.test('self-test: storage, offline copy, food search pass in this browser', async () => {
+      await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 15000 });
+      await nav(page, '#/selftest', '.st-list');
+      assert.match(await checkText('Saving and reading back'), /Works/);
+      assert.equal(await page.locator('.st-row.pass', { hasText: 'Saving and reading back' }).count(), 1);
+      assert.equal(await page.locator('.st-row.pass', { hasText: 'Works offline' }).count(), 1, await checkText('Works offline'));
+      assert.match(await checkText('Works offline'), /All \d+ app files are saved/);
+      assert.equal(await page.locator('.st-row.pass', { hasText: 'Food list and search' }).count(), 1);
+      assert.match(await checkText('Sync to GitHub'), /Not set up/);
+      assert.equal(await page.locator('.st-row.fail').count(), 0);
+      await page.locator('button', { hasText: 'Copy results' }).click();
+      await page.waitForSelector('.toast');
+    });
+
+    await t.test('setting up sync refuses a public repository and a wrong token', async () => {
+      await nav(page, '#/more', '#sync');
+      await page.locator('#sync button', { hasText: 'Set up sync' }).click();
+      await page.waitForSelector(sheet);
+      await page.fill(`${sheet} input[aria-label="Repository"]`, 'https://github.com/me/public-log');
+      await page.fill(`${sheet} input[aria-label="Access token"]`, 'wrong-token-1234567890');
+      await page.locator(`${sheet} button[type=submit]`).click();
+      await page.waitForSelector(`${sheet} .form-error:has-text("Make it private")`);
+      // That token doesn't open the private one.
+      await page.fill(`${sheet} input[aria-label="Repository"]`, 'me/crumbs-data');
+      await page.locator(`${sheet} button[type=submit]`).click();
+      await page.waitForSelector(`${sheet} .form-error:has-text("access token")`);
+      assert.equal(fake.paths().length, 0, 'nothing written');
+    });
+
+    await t.test('connecting with the right token sets up the repository', async () => {
+      await page.fill(`${sheet} input[aria-label="Access token"]`, 'right-token-1234567890');
+      await page.locator(`${sheet} button[type=submit]`).click();
+      await page.waitForSelector(sheet, { state: 'detached' });
+      await page.waitForSelector('.toast:has-text("Synced")');
+      assert.ok(fake.paths().includes('README.md') && fake.paths().includes('crumbs-data.json'), fake.paths().join());
+      await page.waitForSelector('#sync .sync-status.ok');
+      assert.match(await page.locator('#sync').innerText(), /me\/crumbs-data/);
+    });
+
+    await t.test('logging a food saves it to the day file a few seconds later', async () => {
+      await nav(page, '#/add', '.grid.cats .tile');
+      await page.fill('.search', 'banana');
+      await page.locator('.results .tile', { hasText: /^🍌Banana/ }).first().click();
+      await logFromSheet(page);
+      await waitFor(() => fake.read(dayFile)?.includes('Banana'), 'the banana in ' + dayFile);
+      const day = JSON.parse(fake.read(dayFile));
+      assert.equal(day.day, today);
+      assert.equal(day.entries.length, 1);
+      assert.equal(day.entries[0].name, 'Banana');
+    });
+
+    await t.test('a change from another device comes in with Sync now', async () => {
+      const day = JSON.parse(fake.read(dayFile));
+      day.entries.push({ ...day.entries[0], id: 'e-other-device', name: 'Bagel', emoji: '🥯', foodId: null, time: '08:05', meal: 'breakfast', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+      fake.edit(dayFile, JSON.stringify(day));
+      await nav(page, '#/more', '#sync');
+      await page.locator('#sync button', { hasText: 'Sync now' }).click();
+      await page.waitForSelector('.toast:has-text("1 brought in")');
+      assert.deepEqual((await entries(page)).map(e => e.name).sort(), ['Bagel', 'Banana']);
+      await nav(page, '#/day', '.page.day');
+      assert.match(await page.locator('.page.day').innerText(), /Bagel/);
+    });
+
+    await t.test('the token stays out of backups; the self-test checks the repository', async () => {
+      const exported = await page.evaluate(async () => JSON.stringify(await (await import(new URL('./js/db.js', document.baseURI).href)).exportAll()));
+      assert.ok(!exported.includes('right-token'), 'no token in the backup');
+      await nav(page, '#/selftest', '.st-list');
+      assert.equal(await page.locator('.st-row.pass', { hasText: 'Sync to GitHub' }).count(), 1, await checkText('Sync to GitHub'));
+      assert.match(await checkText('Sync to GitHub'), /me\/crumbs-data: private, can save/);
+    });
+
+    await t.test('turning sync off forgets the token and keeps the entries', async () => {
+      await nav(page, '#/more', '#sync');
+      await page.locator('#sync button', { hasText: 'Turn off sync' }).click();
+      await page.locator(`${sheet} button`, { hasText: 'Turn off' }).click();
+      await page.waitForSelector('#sync button:has-text("Set up sync")');
+      const kv = await page.evaluate(async () => (await import(new URL('./js/db.js', document.baseURI).href)).getKV('sync'));
+      assert.equal(kv, null);
+      assert.equal((await entries(page)).length, 2);
+      const commits = fake.commitCount();
+      await nav(page, '#/add', '.grid.cats .tile');
+      await page.fill('.search', 'apple');
+      await page.locator('.results .tile', { hasText: /^🍎Apple$/ }).first().click();
+      await logFromSheet(page);
+      await page.waitForTimeout(5000);
+      assert.equal(fake.commitCount(), commits, 'nothing synced after turning it off');
+    });
+
+    assert.deepEqual(app.errors, []);
+  } finally { await app.close(); }
 });

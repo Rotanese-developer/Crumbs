@@ -2,7 +2,8 @@
 //   entries  one row per thing you ate         { id, day, time, meal, foodId, name, emoji, qty, unit, note, photoId, done, createdAt, updatedAt }
 //   foods    foods you saved yourself          { id, name, emoji, cat, units, custom: true, updatedAt }
 //   photos   optional food photos              { id, data: 'data:image/jpeg;base64,…' }
-//   kv       small values: settings, usage (your usual foods, portions and add-ons), days (memory check done), plan, meals (saved meals)
+//   kv       small values: settings, usage (your usual foods, portions and add-ons), days (memory check done), plan, meals (saved meals),
+//            sync (GitHub repository and access token: never exported), syncState (what was last synced)
 
 const DB_NAME = 'crumbs';
 const DB_VERSION = 1;
@@ -49,6 +50,13 @@ async function store(name, mode = 'readonly') {
   return { tx, s: tx.objectStore(name) };
 }
 
+// ---------------------------------------------------------------- change notices
+
+// Called after any change to entries (sync uses this to save to GitHub soon after).
+const listeners = new Set();
+export function onEntriesChanged(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+function changed() { for (const fn of listeners) { try { fn(); } catch { /* a listener's problem */ } } }
+
 // ---------------------------------------------------------------- entries
 
 export async function entriesForDay(day) {
@@ -76,12 +84,26 @@ export async function putEntry(entry) {
   const { tx, s } = await store('entries', 'readwrite');
   s.put(entry);
   await done(tx);
+  changed();
   return entry;
 }
 
 export async function putEntries(list) {
   const { tx, s } = await store('entries', 'readwrite');
   for (const e of list) s.put(e);
+  await done(tx);
+  changed();
+}
+
+/** Writes what a sync brought in (no change notice: that would start another sync). Keeps local photos. */
+export async function applySync({ put = [], del = [] }) {
+  const gone = new Set(del);
+  const photos = gone.size ? (await allEntries()).filter(e => gone.has(e.id) && e.photoId).map(e => e.photoId) : [];
+  const db = await open();
+  const tx = db.transaction(['entries', 'photos'], 'readwrite');
+  for (const e of put) tx.objectStore('entries').put(e);
+  for (const id of gone) tx.objectStore('entries').delete(id);
+  for (const p of photos) tx.objectStore('photos').delete(p);
   await done(tx);
 }
 
@@ -95,6 +117,7 @@ export async function deleteEntry(id) {
   tx.objectStore('entries').delete(id);
   if (entry.photoId) tx.objectStore('photos').delete(entry.photoId);
   await done(tx);
+  changed();
   return { entry, photo: photo || null };
 }
 
@@ -106,6 +129,7 @@ export async function restoreEntry({ entry, photo }) {
   tx.objectStore('entries').put(entry);
   if (photo) tx.objectStore('photos').put(photo);
   await done(tx);
+  changed();
 }
 
 // ---------------------------------------------------------------- custom foods
@@ -185,6 +209,7 @@ export async function replaceAll(data) {
   st('kv').put({ key: 'days', value: data.days || {} });
   st('kv').put({ key: 'meals', value: data.meals || [] });
   await done(tx);
+  changed();
 }
 
 export async function wipe() {
