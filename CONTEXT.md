@@ -37,6 +37,14 @@ Every point is labelled:
 - **Tests:** unit 50/50 (10 new for sync, against `tests/helpers/fake-github.mjs`), browser 51/51 (8 new steps).
 - **Not tested:** Dia or Safari on a real iPhone (only Chromium is available in the cloud session); sync against the real GitHub API (tests use the fake).
 
+### Update, 18 Dec 2026: version 1.3 **[Verified unless marked]**
+
+- **New categories:** Filipino (119 foods) and Pacific Islands (148 foods), from two food lists the owner pasted in chat **[Owner]**. Catalog: 1,387 foods in 33 categories.
+- **Shown in two places:** a fifth, optional field on a catalog line lists other categories that also show the food. Existing foods keep their ids (Lumpia stays `asian.lumpia`, Coconut water stays `drinks.coconut-water`) but also show under Filipino or Pacific Islands. Regional drinks live in Drinks or Alcohol (Kava, Lambanog, Tuba) so the memory check still counts them.
+- **Local names** are search aliases (sakau → Kava, kå'du fanihi → Fruit bat soup, polvoron → Pulburon, buko juice → Coconut water).
+- **Names only, no meanings** for items the owner's lists marked preliminary or that could not be checked (for example Jāibo, Namonamo, Ukaeb, Billum, Puleleti): their aliases only name the island group. Okolehao and a "laulau drink" were left out, because the lists marked them unverified. **[Assumption: the owner may want to correct these.]**
+- **Tests:** unit 51/51, browser 52/52, run twice.
+
 ---
 
 ## 1. The task
@@ -70,7 +78,7 @@ Move the Crumbs food log out of the Mindloft repository and into this repository
   - unit tests (`tests/unit/crumbs-*.test.mjs`): 40/40 pass;
   - browser tests (`tests/e2e/crumbs.test.mjs`): 43/43 pass.
 - **What the app is:** a no-build, no-dependency web app (PWA) in plain HTML, CSS and JS modules. Full feature list: section "Also in this repository: Crumbs" of Mindloft's `README.md`. In short:
-  - two-tap logging from about 1,090 foods in 31 categories, plus 62 seasonings;
+  - two-tap logging from about 1,090 foods in 31 categories, plus 62 seasonings (since 1.3: about 1,390 foods in 33 categories);
   - portions with conversions and hand sizes;
   - saved meals;
   - "anything since?" hints;

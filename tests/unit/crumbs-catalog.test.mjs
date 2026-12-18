@@ -74,3 +74,31 @@ test('catalog: seasonings, herbs and spices are there with pinch / tsp portions'
   assert.ok(FOODS.find(f => f.name === 'Basil').units.includes('sprig'));
   assert.ok(FOODS.find(f => f.name === 'Lemon juice').units.includes('squeeze'));
 });
+
+test('catalog: Filipino and Pacific Islands foods, and foods listed in a second category', () => {
+  const fil = FOODS.filter(f => f.cat === 'filipino'), pac = FOODS.filter(f => f.cat === 'pacific');
+  assert.ok(fil.length >= 100, `only ${fil.length} Filipino foods`);
+  assert.ok(pac.length >= 120, `only ${pac.length} Pacific Islands foods`);
+  const names = new Set(FOODS.map(f => f.name));
+  for (const n of ['Pork adobo', 'Sisig', 'Kare-kare', 'Pinakbet', 'Dinuguan', 'Longganisa', 'Balut', 'Chicharon', 'Puto', 'Bibingka', 'Ensaymada', 'Pandesal', 'Taho', 'Turon', 'Kwek-kwek',
+    'Chicken kelaguen', 'Chamorro red rice', 'Kadon pika', 'Fruit bat soup', 'Spam musubi', 'Kón', 'Palusami', "'Ota 'ika", "Po'e", 'Pulaka', 'Takihi', 'Ika mata', 'Kalua pork', 'Laulau', 'Poi', 'Haupia', 'Malasada',
+    'Lambanog', 'Tuba (coconut wine)', 'Kava', 'Mai tai', 'Salabat', 'Mango shake', 'Kona coffee', 'Banana ketchup', "Fina'denne'"]) {
+    assert.ok(names.has(n), `missing ${n}`);
+  }
+  // Regional drinks keep their drink or alcohol category, so the memory check counts them.
+  assert.equal(FOODS.find(f => f.name === 'Lambanog').cat, 'alcohol');
+  assert.equal(FOODS.find(f => f.name === 'Kava').cat, 'drinks');
+  // "Also listed in" names a real, different category; existing ids stay where they were.
+  for (const f of FOODS) {
+    assert.ok(Array.isArray(f.also), `${f.name}: also should be a list`);
+    for (const c of f.also) {
+      assert.ok(CATEGORY_BY_ID[c], `${f.name}: unknown category ${c}`);
+      assert.notEqual(c, f.cat, `${f.name}: also lists its own category`);
+    }
+  }
+  for (const id of ['asian.lumpia', 'asian.chicken-adobo', 'asian.pancit', 'asian.halo-halo', 'drinks.coconut-water', 'meat.luncheon-meat']) {
+    const f = FOODS.find(x => x.id === id);
+    assert.ok(f, `${id} kept its id`);
+    assert.ok(f.also.includes('filipino') || f.also.includes('pacific'), `${id} shows in a new category`);
+  }
+});

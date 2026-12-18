@@ -36,10 +36,10 @@ test('Crumbs: log food, check it off for MyFitnessPal, memory check', async (t) 
   const app = await openApp({ phone: true, clockTime: new Date(2026, 2, 10, 12, 40) });
   const { page } = app;
   try {
-    await t.test('first visit: welcome card and all 31 food categories', async () => {
+    await t.test('first visit: welcome card and all 33 food categories', async () => {
       assert.equal(await page.title(), 'Crumbs');
       await page.waitForSelector('.card.intro');
-      assert.equal(await page.locator('.grid.cats .tile').count(), 31);
+      assert.equal(await page.locator('.grid.cats .tile').count(), 33);
       assert.match(await page.textContent('.top-sub'), /Today · Lunch/);
     });
 
@@ -428,6 +428,25 @@ test('Crumbs: seasonings, add-ons, hand portions, saved meals, habit hints, remi
       await page.locator('button[aria-label="All foods"]').click();
       await page.waitForFunction(() => location.hash === '#/add' && document.getElementById('view').dataset.route === '#/add');
       await page.waitForSelector('.grid.cats .tile');
+    });
+
+    await t.test('Filipino and Pacific Islands: own foods first, shared foods after; local names find foods', async () => {
+      await nav(page, '#/add?cat=filipino', '.grid .tile');
+      const names = await page.locator('.grid .tile').allTextContents();
+      assert.ok(names.length >= 150, `only ${names.length} Filipino foods`);
+      assert.equal(names[0], '🍖Pork adobo', 'own foods come first');
+      for (const n of ['🌯Lumpia', '🍗Chicken adobo', '🍧Halo-halo', '🥥Coconut water', '🥥Tuba (coconut wine)']) assert.ok(names.includes(n), `Filipino lists ${n}`);
+      assert.ok(names.indexOf('🌯Lumpia') > names.indexOf('🥥Coconut candy'), 'shared foods come after its own');
+      await nav(page, '#/add?cat=pacific', '.grid .tile');
+      const pac = await page.locator('.grid .tile').allTextContents();
+      for (const n of ['🍗Chicken kelaguen', '🍙Spam musubi', '🦇Fruit bat soup', '🥥Kava', '🥫Luncheon meat']) assert.ok(pac.includes(n), `Pacific lists ${n}`);
+      await page.locator('button[aria-label="All foods"]').click();
+      await page.waitForSelector('.grid.cats .tile');
+      for (const [q, want] of [['sakau', 'Kava'], ['kelaguen', 'Chicken kelaguen'], ['kadu fanihi', 'Fruit bat soup'], ['buko juice', 'Coconut water'], ['polvoron', 'Pulburon']]) {
+        await page.fill('.search', q);
+        await page.waitForFunction((w) => document.querySelector('.results .tile')?.textContent.endsWith(w), want);
+      }
+      await page.fill('.search', '');
     });
 
     await t.test('portion sheet: gram conversion, hand guide, and add-ons logged as their own entries', async () => {

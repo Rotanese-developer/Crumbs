@@ -3,6 +3,7 @@
 // No list holds every food in the world, so anything missing can be typed or saved as "My food".
 //
 // Format, one food per line:   Name | emoji | unit set (see units.js) | aliases, comma separated
+//                              | other categories that also list it, comma separated (optional)
 // Food ids are "<category>.<slug of name>". Keep names stable: saved entries and your
 // "usual" foods refer to these ids. Checked by tests/unit/crumbs-catalog.test.mjs.
 
@@ -31,6 +32,8 @@ export const CATEGORIES = [
   { id: 'dishes', name: 'Home Meals & Salads', emoji: '🍽️' },
   { id: 'soups', name: 'Soups, Stews & Chili', emoji: '🍜' },
   { id: 'asian', name: 'East & Southeast Asian', emoji: '🥢' },
+  { id: 'filipino', name: 'Filipino', emoji: '🥘' },
+  { id: 'pacific', name: 'Pacific Islands', emoji: '🥥' },
   { id: 'southasian', name: 'Indian & South Asian', emoji: '🍛' },
   { id: 'latin', name: 'Mexican & Latin American', emoji: '🌮' },
   { id: 'mideast', name: 'Mediterranean & Middle Eastern', emoji: '🧆' },
@@ -71,7 +74,7 @@ Apricot|🍑|whole
 Pear|🍐|whole
 Kiwi|🥝|whole|kiwifruit
 Avocado|🥑|avocado
-Coconut meat|🥥|dried|fresh coconut
+Coconut meat|🥥|dried|fresh coconut, buko, niu, copra|filipino,pacific
 Pomegranate seeds|🍎|berry|pomegranate, arils
 Papaya|🥭|melon
 Guava|🍐|whole
@@ -81,15 +84,15 @@ Lychee|🍒|berry|litchi, lichee
 Persimmon|🍊|whole
 Figs|🍐|whole|fig
 Dates|🌴|roll|medjool, date
-Jackfruit|🍈|berry
+Jackfruit|🍈|berry|langka, nangka|filipino
 Starfruit|⭐|whole|carambola
-Plantain|🍌|whole
+Plantain|🍌|whole|saba, saba banana, cooking banana
 Raisins|🍇|dried|raisin
 Dried cranberries|🍒|dried|craisins
 Dried mango|🥭|dried
 Prunes|🍑|dried|dried plums
 Dried apricots|🍑|dried
-Banana chips|🍌|dried
+Banana chips|🍌|dried|baked banana chips, banana chips niue|filipino,pacific
 Applesauce|🍎|pouch|apple sauce, applesauce pouch
 Fruit cup|🍑|pouch|fruit cocktail, diced peaches, mandarin cup
 Fruit salad|🍓|berry|fruit bowl
@@ -201,7 +204,7 @@ Baked potato|🥔|roll|jacket potato
 Mashed potatoes|🥔|side|mash
 Roasted potatoes|🥔|side|roast potatoes
 Boiled potatoes|🥔|side|potatoes
-Sweet potato|🍠|whole|yam
+Sweet potato|🍠|whole|yam, camote, kamote, kumara
 Sweet potato fries|🍠|fries
 Hash browns|🥔|generic|hashbrown, home fries
 Tater tots|🥔|nuggets|tots
@@ -270,8 +273,8 @@ Salami|🍖|deli
 Prosciutto|🍖|deli|cured ham, jamon, parma ham
 Bologna|🍖|deli|baloney
 Pastrami|🥩|deli
-Corned beef|🥩|meat
-Luncheon meat|🥫|deli|spam
+Corned beef|🥩|meat|pisupo, canned corned beef, kapisi pulu|filipino,pacific
+Luncheon meat|🥫|deli|spam, spam slices, fried spam|filipino,pacific
 Lamb chop|🐑|meat|lamb chops
 Ground lamb|🐑|ground
 Roast lamb|🐑|meat|leg of lamb
@@ -585,10 +588,25 @@ Ginger ale|🥤|can|canada dry
 Dr Pepper-style soda|🥤|can|dr pepper
 Energy drink|⚡|can|red bull, monster, celsius
 Sports drink|🥤|bottle|gatorade, powerade
-Coconut water|🥥|bottle
+Coconut water|🥥|bottle|buko juice, young coconut water, niu, coconut juice, fresh coconut|filipino,pacific
 Kombucha|🫙|bottle
 Flavored water|💧|bottle|vitamin water, drink mix, mio
 Yerba mate|🧉|coffee|mate
+Salabat|🫚|coffee|ginger tea, filipino ginger tea|filipino
+Kapeng barako|☕|coffee|kape, barako coffee, filipino coffee|filipino
+Sago't gulaman|🧋|drinkCup|sago at gulaman, samalamig, palamig, gulaman drink|filipino
+Calamansi juice|🍋|drinkCup|kalamansi juice, calamansi drink, calamondin juice|filipino
+Mango shake|🥭|shake|mango smoothie, fruit shake|filipino
+Avocado shake|🥑|shake|avocado smoothie|filipino
+Papaya shake|🧃|shake|papaya smoothie|filipino
+Watermelon shake|🍉|shake|watermelon smoothie|filipino
+Buko shake|🥥|shake|coconut shake, buko pandan shake|filipino
+Coconut toddy|🥥|drinkCup|fresh tuba, sweet tuba, karewe, kaleva, jekaro, garewe, coconut sap, sweet toddy|pacific
+Kava|🥥|drinkCup|sakau, sakaw, 'ava, ava, yaqona, grog, kava root drink|pacific
+Kona coffee|☕|coffee|hawaiian coffee|pacific
+Koko Samoa|🍫|coffee|samoan cocoa, koko alaisa|pacific
+Aho|🥤|drinkCup|chamorro aho|pacific
+Bōbshake|🥤|shake|bob shake, pandanus shake|pacific
 `,
   alcohol: `
 Beer|🍺|beer|lager, pilsner
@@ -626,6 +644,14 @@ Aperol spritz|🍹|cocktail|spritz
 Long Island iced tea|🍹|cocktail
 Mixed drink|🍹|cocktail|cocktail
 Eggnog|🥛|milk
+Tuba (coconut wine)|🥥|wine|tuba, sour tuba, coconut wine, fermented toddy, bahalina|filipino,pacific
+Lambanog|🥃|spirit|coconut vodka, coconut arrack|filipino
+Tapuy|🍶|wine|tapuey, rice wine, ifugao rice wine|filipino
+Basi|🍷|wine|sugarcane wine, ilocano basi|filipino
+Bōb whisky|🥃|spirit|bob whisky, pandanus whisky|pacific
+Breadfruit vodka|🥃|spirit|mā vodka|pacific
+Bush beer|🍺|beer|homemade beer, home brew, cook islands bush beer|pacific
+Mai tai|🍹|cocktail|maitai|pacific
 `,
   fastfood: `
 Hamburger|🍔|burger|burger
@@ -692,7 +718,7 @@ Baked ziti|🍝|dish
 Fettuccine Alfredo|🍝|dish|alfredo pasta
 Chicken Alfredo|🍝|dish
 Pasta salad|🍝|side
-Macaroni salad|🍝|side
+Macaroni salad|🍝|side|mac salad, hawaiian mac salad|pacific
 Potato salad|🥔|side
 Coleslaw|🥬|side|slaw
 Garden salad|🥗|bowl|side salad, green salad, salad
@@ -748,7 +774,7 @@ Salmon roll|🍣|sushi|salmon avocado roll
 Shrimp tempura roll|🍣|sushi
 Nigiri|🍣|sushi|salmon nigiri, tuna nigiri
 Sashimi|🍣|sushi
-Poke bowl|🍣|bowl|poke
+Poke bowl|🍣|bowl|poke, ahi poke bowl|pacific
 Fried rice|🍚|grain|egg fried rice
 Chicken fried rice|🍚|grain
 Shrimp fried rice|🍚|grain
@@ -765,16 +791,16 @@ Pad see ew|🍝|dish
 Lo mein|🍜|dish
 Chow mein|🍜|dish
 Rice noodles|🍜|grain|vermicelli, bun
-Pancit|🍜|dish|pancit canton, pancit bihon
+Pancit|🍜|dish|pancit canton, pancit bihon, pansit, pancit guisado|filipino
 Japchae|🍜|dish|glass noodles
 Dumplings|🥟|dumpling|steamed dumplings, jiaozi
 Potstickers|🥟|dumpling|gyoza, fried dumplings
 Wontons|🥟|dumpling|wonton
 Soup dumplings|🥟|dumpling|xiao long bao
-Steamed bun|🥟|roll|bao, pork bun, char siu bao
+Steamed bun|🥟|roll|bao, pork bun, char siu bao, siopao, siopao asado, manapua|filipino,pacific
 Egg roll|🌯|roll|eggroll
 Spring rolls|🌯|roll|fresh spring roll, summer roll, goi cuon
-Lumpia|🌯|roll
+Lumpia|🌯|roll|lumpiang shanghai, shanghai rolls, lumpiang sariwa, fresh lumpia, lumpiang ubod, lumpiang gulay|filipino,pacific
 General Tso's chicken|🍗|dish|general tsos
 Orange chicken|🍊|dish
 Sesame chicken|🍗|dish
@@ -807,9 +833,9 @@ Massaman curry|🍛|dish
 Japanese curry rice|🍛|dish|curry rice
 Satay|🍢|skewer|chicken satay
 Yakitori|🍢|skewer
-Chicken adobo|🍗|dish|adobo
-Sinigang|🍲|soup
-Lechon|🍖|meat|roast pork, crispy pork
+Chicken adobo|🍗|dish|adobo, adobong manok|filipino
+Sinigang|🍲|soup|sinigang na baboy, sinigang na hipon, sinigang na bangus, tamarind soup|filipino
+Lechon|🍖|meat|roast pork, crispy pork, lechon baboy, lechón, roast pig, litson|filipino
 Pork belly|🥓|meat|samgyeopsal
 Char siu|🍖|deli|bbq pork, cha siu
 Peking duck|🦆|meat|roast duck
@@ -818,21 +844,292 @@ Nasi goreng|🍚|dish
 Laksa|🍜|bowl
 Hainanese chicken rice|🍚|dish|chicken rice
 Banh mi|🥖|sandwich|bánh mì
-Congee|🥣|bowl|jook, rice porridge, lugaw, arroz caldo
+Congee|🥣|bowl|jook, rice porridge, lugaw, arroz caldo, lugaw chicken|filipino
 Hot pot|🍲|bowl|hotpot, shabu shabu
 Dim sum|🥟|dumpling|siu mai, har gow
 Takoyaki|🐙|nuggets|octopus balls
 Okonomiyaki|🥞|slicePiece
 Tamagoyaki|🍳|slicePiece|japanese omelet
-Fish balls|🍢|nuggets|fish cake, kamaboko
+Fish balls|🍢|nuggets|fish cake, kamaboko, fishball, fish ball|filipino
 Seaweed salad|🌿|side|wakame
 Edamame (salted)|🫛|berry|salted edamame
 Mochi|🍡|roll|daifuku, mochi ice cream
 Mooncake|🥮|slicePiece|moon cake
 Dango|🍡|skewer
 Egg tart|🥧|roll|dan tat, pastel de nata
-Halo-halo|🍧|cone|halo halo
+Halo-halo|🍧|cone|halo halo, haluhalo|filipino
 Fortune cookie|🥠|cookie
+`,
+  filipino: `
+Pork adobo|🍖|dish|adobong baboy, adobo pork
+Adobong pusit|🦑|dish|squid adobo
+Adobong kangkong|🥬|side|kangkong adobo, water spinach adobo
+Adobong mani|🥜|nut|garlic peanuts, fried peanuts, mani
+Lechon kawali|🥓|meat|crispy fried pork belly
+Crispy pata|🍖|meat|fried pork knuckle, pata
+Bagnet|🥓|meat|ilocos bagnet, crispy pork belly
+Lechon manok|🍗|meat|filipino roast chicken, rotisserie chicken
+Chicken inasal|🍗|meat|inasal, bacolod grilled chicken
+Pork barbecue skewers|🍢|skewer|pork bbq, filipino barbecue, inihaw na baboy
+Inihaw na liempo|🥓|meat|grilled pork belly, liempo
+Isaw|🍢|skewer|grilled chicken intestines, isaw manok
+Afritada|🍲|dish|chicken afritada, pork afritada
+Filipino menudo|🍲|dish|pork menudo, menudo
+Kaldereta|🍲|dish|caldereta, beef kaldereta, goat kaldereta, kalderetang kambing
+Mechado|🍲|dish|beef mechado
+Pochero|🍲|dish|puchero
+Filipino asado|🍖|dish|asado, pork asado, asadong baboy
+Bistek|🥩|dish|bistek tagalog, filipino beef steak
+Tapa|🥩|meat|beef tapa, tapang baka, tapang kalabaw
+Tocino|🥓|meat|pork tocino, chicken tocino, sweet cured pork
+Longganisa|🌭|link|longanisa, filipino sausage, vigan longganisa, lucban longganisa, skinless longganisa
+Tapsilog|🍳|plate|tapa with garlic rice and egg, silog
+Tosilog|🍳|plate|tocino with garlic rice and egg
+Longsilog|🍳|plate|longganisa with garlic rice and egg
+Spamsilog|🍳|plate|spam with garlic rice and egg
+Cornsilog|🍳|plate|corned beef with garlic rice and egg
+Bangsilog|🍳|plate|bangus with garlic rice and egg
+Hotsilog|🍳|plate|hotdog with garlic rice and egg
+Garlic fried rice|🍚|grain|sinangag, garlic rice
+Paksiw na isda|🐟|dish|paksiw, fish paksiw
+Paksiw na lechon|🍖|dish|lechon paksiw
+Laing|🥬|side|taro leaves in coconut milk, ginataang dahon ng gabi
+Bicol express|🌶️|dish|pork in coconut milk and chili, sinilihan
+Sisig|🍳|dish|pork sisig, sizzling sisig
+Kare-kare|🥜|dish|kare kare, oxtail peanut stew
+Kinilaw|🐟|dish|kilawin na isda, filipino ceviche, raw fish in vinegar
+Kilawen|🥩|dish|kilawin, ilocano kilawen, kilawin kambing, goat kilawen, beef kilawen
+Pinakbet|🍆|dish|pakbet, vegetable stew with shrimp paste
+Filipino chop suey|🥦|dish|chopsuey, chop suey
+Dinuguan|🍲|dish|pork blood stew, chocolate meat
+Tinola|🍲|soup|chicken tinola, tinolang manok, ginger chicken soup
+Nilaga|🍲|soup|nilagang baka, nilagang baboy, boiled beef soup
+Bulalo|🍲|soup|beef shank marrow soup
+Batchoy|🍜|bowl|la paz batchoy
+Mami|🍜|bowl|beef mami, chicken mami
+Lomi|🍜|bowl|pancit lomi, lomi batangas
+Sopas|🥣|soup|chicken macaroni soup
+Goto|🥣|bowl|beef tripe congee
+Papaitan|🍲|soup|pinapaitan, goat innards soup
+Pancit palabok|🍜|dish|palabok, pancit luglug
+Pancit malabon|🍜|dish
+Sotanghon|🍜|dish|sotanghon guisado, sotanghon soup
+Filipino spaghetti|🍝|dish|sweet spaghetti, pinoy spaghetti, hotdog spaghetti
+Champorado|🍫|bowl|chocolate rice porridge, tsampurado
+Ginataang hipon|🦐|dish|shrimp in coconut milk
+Ginataang kalabasa|🎃|dish|squash and string beans in coconut milk, ginataang kalabasa at sitaw
+Ginisang monggo|🫘|soup|mung bean stew, monggo guisado, munggo
+Tortang talong|🍆|eggDish|eggplant omelet
+Giniling|🥩|dish|picadillo, ground pork giniling
+Embutido|🍖|slicePiece|filipino meatloaf
+Relyenong bangus|🐟|slicePiece|rellenong bangus, stuffed milkfish
+Daing na bangus|🐟|fish|bangus, milkfish, fried milkfish
+Tinapa|🐟|fish|smoked fish
+Tuyo|🐟|fish|daing, dried fish, dried salted fish
+Escabeche|🐟|dish|sweet and sour fish, filipino escabeche
+Inihaw na pusit|🦑|dish|grilled squid
+Okoy|🍤|nuggets|ukoy, shrimp fritters
+Tokwa't baboy|🫘|dish|tokwat baboy, tofu and pork
+Dinakdakan|🍖|dish|ilocano grilled pork salad
+Atchara|🥒|side|achara, pickled green papaya
+Balut|🥚|egg|fertilized duck egg
+Kwek-kwek|🥚|nuggets|kwek kwek, battered quail eggs, tokneneng
+Siomai|🥟|dumpling|siumai, pork siomai
+Kikiam|🍢|nuggets|quekiam, ngohiong
+Chicharon|🥓|chips|chicharron, chicharon baboy, pork cracklings
+Chicharon bulaklak|🥓|chips|fried pork mesentery
+Banana cue|🍌|skewer|bananacue, caramelized saba banana
+Camote cue|🍠|skewer|kamote cue, caramelized sweet potato
+Turon|🍌|roll|banana lumpia, banana spring roll, saba turon
+Maruya|🍌|pastry|banana fritters
+Karioka|🍡|skewer|carioca, fried glutinous rice balls
+Kutsinta|🍮|pastry|cuchinta, kutchinta, brown rice cake
+Puto|🧁|pastry|steamed rice cake, puto cheese
+Puto bumbong|🍠|pastry|purple rice cake
+Bibingka|🥮|cake|coconut rice cake
+Cassava cake|🍰|cake|bibingkang kamoteng kahoy
+Biko|🍡|cake|sticky rice cake, rice cake with coconut caramel
+Suman|🍙|pastry|suman sa ibos, suman malagkit
+Sapin-sapin|🍡|cake|layered rice cake
+Palitaw|🍡|pastry|rice cake with coconut and sugar
+Pichi-pichi|🍡|pastry|pitsi-pitsi, cassava with grated coconut
+Maja blanca|🍮|cake|coconut corn pudding
+Ube halaya|🍠|dip|ube jam, purple yam jam, halayang ube
+Mango float|🥭|cake|mango graham cake, mango royale
+Buko pie|🥧|cake|coconut pie
+Buko pandan|🥥|side|buko pandan salad
+Filipino fruit salad|🍑|side|fruit salad with cream
+Ensaymada|🥐|pastry|ensaimada
+Pandesal|🍞|roll|pan de sal, filipino bread roll
+Pan de coco|🥥|roll|coconut bread roll
+Spanish bread|🥖|roll
+Monay|🍞|roll
+Hopia|🥮|pastry|hopiang munggo, hopia ube
+Pulburon|🍪|cookie|polvoron
+Silvanas|🍪|cookie|sylvanas
+Otap|🍪|cookie
+Piaya|🫓|pastry
+Taho|🥛|side|silken tofu with syrup and sago
+Mais con yelo|🌽|cone|corn with shaved ice
+Sorbetes|🍦|iceCream|dirty ice cream, filipino ice cream
+Ice candy|🍧|bar|filipino ice candy
+Pastillas|🍬|candy|pastillas de leche, milk candy
+Yema|🍬|candy|yema candy
+Cornick|🌽|chips|kornik, corn nuts
+Ginataan|🥥|bowl|ginataang bilo-bilo, binignit, bilo-bilo
+Panikeke|🍩|pastry|filipino panikeke, pancake fritters|pacific
+Coconut candy|🥥|candy|bukayo, marshallese coconut candy, yapese coconut candy|pacific
+Sugarcane|🎋|snackVeg|sugar cane, tubo, chewing sugarcane|pacific
+`,
+  pacific: `
+Breadfruit|🍈|veg|mā, ma, ulu, uru, mei, lemai, rimas, boiled breadfruit, baked breadfruit
+Mahi uhmw|🍠|side|mahi umw, steamed breadfruit, earth-oven breadfruit, roasted breadfruit, umu breadfruit
+Breadfruit chips|🍟|chips|mā chips, ma chips, ulu chips, uru chips
+Breadfruit soup|🍲|soup|jokkwapin mā, jokkwapin ma, kosraean breadfruit soup, carolinian breadfruit soup
+Breadfruit in banana leaves|🍃|side|kosraean breadfruit
+Fermented breadfruit|🍠|side|apeet, mā (tonga), masi, mahr, bwiro, preserved breadfruit
+Kón|🍠|side|kon, pounded breadfruit, chuukese kon
+Taro|🍠|veg|kalo, talo, dalo, gabi, boiled taro, taro root
+Puna|🍠|side|pounded taro, chuukese puna
+Mwaniin puna|🍠|dish|chuukese taro dish
+Mwaniin uuch|🍌|dish|chuukese banana dish
+Amaaten tapioka|🍠|dish|chuukese tapioca dish, cassava
+Pulaka|🍠|veg|giant swamp taro, babai, te bwabwai, bwabwai, puraka
+Taro paste|🍠|dip|pounded taro paste
+Poi|🍠|side|hawaiian poi, taro poi
+Fahfah|🍠|side|fafa, fahfah erah, kosraean pounded taro, pounded breadfruit with coconut
+Pihlohlo mwehng|🍠|side|pihlohlo, pohnpeian
+Uht sukusuk|🍌|side|pounded banana, pohnpeian banana
+Wihs piyaya|🍽️|generic|pohnpeian
+Boiled yam|🍠|veg|'ufi, ufi, dago, yam
+Green bananas in coconut cream|🍌|side|fa'alifu fa'i, faalifu fai, boiled green bananas
+Fried bananas|🍌|pastry|marshallese fried banana, fried banana
+Bananas with milk and sugar|🍌|side|cook islands bananas
+Chicken kelaguen|🍗|dish|kelaguen mannok, kelaguen, chamorro chicken kelaguen
+Fish kelaguen|🐟|dish|kelaguen guihan
+Beef kelaguen|🥩|dish|kelaguen katne
+Shrimp kelaguen|🦐|dish|kelaguen uhang
+Chamorro red rice|🍚|grain|hineksa' aga'ga', hineksa agaga, red rice, achote rice
+Estufao|🍲|dish|chamorro estufao
+Kadon guihan|🐟|soup|chamorro fish soup
+Kadon pika|🌶️|dish|katdun pika, kadun pika, spicy chicken in coconut milk
+Chamorro bistek|🥩|dish|guam bistek
+Fruit bat soup|🦇|soup|kå'du fanihi, kadu fanihi, fanihi, yapese fruit bat soup, palauan fruit bat soup
+Shrimp patties|🦐|nuggets|chamorro shrimp patties
+Spam musubi|🍙|roll|musubi, spam rice ball
+Apigigi'|🍌|pastry|apigigi, coconut tapioca in banana leaf
+Titiyas|🫓|tortilla|chamorro tortilla, titiyas mai'es, titiyas arina
+Chamorro tamales|🫔|taco|tamales gisu, guam tamales
+Chamorro empanada|🥟|pastry|empanåda, empanada chamorro
+Guyuria|🍪|cookie|guyuria cookies
+Buchibuchi|🥟|pastry|buchi buchi, chamorro turnover
+Banana doughnuts|🍩|pastry|buñelos aga', bunelos aga, buñelos, banana donuts
+Yam doughnuts|🍩|pastry|buñelos dagu, bunelos dagu
+Kalamai|🍮|cake|chamorro kalamai, corn coconut pudding
+Påstet|🥟|pastry|pastet, pastit, chamorro turnover
+Inafliton batåtas|🥔|chips|inafliton batatas, chamorro potato chips
+Latiya|🍰|cake|chamorro latiya, custard cake
+Kek chokulati|🍫|cake|chamorro chocolate cake
+Earth-oven fish and breadfruit|🐟|dish|uumw, umw, carolinian earth oven
+Coconut fish in banana leaves|🍃|dish|grated coconut with fish, grated coconut with crayfish, carolinian coconut fish
+Coconut milk stew|🥥|dish|meat stewed in coconut milk, fish stewed in coconut milk, carolinian stew
+Coconut rice|🍚|grain|rice with coconut milk, rice cooked in coconut milk
+Island-style sukiyaki|🍲|dish|saipan sukiyaki, carolinian sukiyaki
+Papaya turnovers|🥟|pastry|papaya empanada
+Bweimai|🍽️|generic|carolinian
+Lolesl kalamasa|🎃|generic|carolinian pumpkin dish
+Payúr|🐟|fish|payur, mackerel scad, scad
+Chalakiles|🍲|soup|chirakilis, chalakilis, chamorro chicken soup
+Raw fish in coconut milk|🐟|dish|raw fish with lemon and coconut, chuukese raw fish, carolinian raw fish, poisson cru, ota niue, niuean ota
+Grilled reef fish|🐟|fish|grilled fish, reef fish
+Sea cucumber|🐚|shell|beche de mer, trepang
+Coconut crab|🦀|shell|uga, ayuyu, ketat
+Palusami|🥬|dish|palu sami, lu'au, taro leaves in coconut cream, tokelau palusami, kiribati palu sami
+Oka|🐟|dish|oka i'a, samoan raw fish
+Sapasui|🍜|dish|sapa sui, samoan chop suey
+Keke pua'a|🥟|roll|keke puaa, samoan pork bun
+Fa'ausi|🍠|dish|faausi, taro in caramel coconut sauce
+Paifala|🥧|pastry|pai fala, pineapple pie, pineapple turnover
+Pani popo|🍞|roll|panipopo, coconut buns
+'Ota 'ika|🐟|dish|ota ika, tongan raw fish
+Lu pulu|🥬|dish|lupulu, corned beef in taro leaves, lu sipi
+Topai|🥟|dumpling|dumplings in coconut syrup, faikakai topai
+Po'e|🍮|side|poe, tahitian fruit pudding, banana poe, pumpkin poe, papaya poe
+Firi firi|🍩|pastry|firifiri, tahitian doughnuts
+Mape|🌰|nut|tahitian chestnut
+Chestnut with copra|🌰|nut|yapese chestnut, copra and chestnut
+Banke|🍚|dish|rice-banke, rice banke, marshallese banke
+Jāibo|🍽️|generic|jaibo, marshallese
+Mokwan|🌴|dip|jããnkun, jaankun, pandanus paste
+Tōñut|🍩|pastry|tonut, marshallese doughnut
+Namonamo|🍽️|generic|marshallese
+Jekaro syrup|🍯|syrup|jekaro, coconut sap syrup
+Jōnnōb|🍽️|generic|jonnob, marshallese
+Ukaeb|🍽️|generic|palauan
+Cheled|🐚|shell|palauan seafood
+Ilaot|🍽️|generic|palauan
+Delul diokang|🍽️|generic|palauan
+Demok|🍲|dish|palauan
+Tama|🍽️|generic|tama tuu, palauan
+Billum|🍽️|generic|palauan
+Delebdeb|🍽️|generic|palauan
+Cassava candy|🍬|candy|tapioca candy, palauan cassava candy
+Candied ginger|🫚|candy|crystallized ginger
+Grilled tuna|🐟|fish|kiribati grilled tuna
+Te bua toro ni baukin|🎃|dish|baukin, kiribati pumpkin dish
+Pandanus paste with coconut|🌴|dip|kiribati pandanus
+Te tuae|🌴|dip|tuae, dried pandanus paste
+Te kabubu|🌴|seed|kabubu, pandanus flour
+Te kamaimai|🍯|syrup|kamaimai, coconut sap syrup, coconut molasses
+Taufagogo|🍠|dish|tuvalu
+Lipilipi|🍽️|generic|tokotokoi, tuvalu
+Solo mei|🍈|dish|tuvalu breadfruit dish
+Pooi|🍮|side|tuvalu
+Funafuna|🍽️|generic|tuvalu
+Roasted seabird|🐦|meat|taketake, akiaki, tuvalu seabird
+Lolo fala|🌴|dip|tokelau pandanus
+Puleleti|🍽️|generic|tokelau
+Puta|🍽️|generic|tokelau
+Tatuna|🍽️|generic|tokelau
+Kulokula|🍽️|generic|tokelau
+Takihi|🍠|slicePiece|niuean takihi, taro and papaya in coconut cream
+Coconut bread|🥥|bread|niuean coconut bread
+Nane pia|🍮|side|nanē pia, arrowroot pudding
+Faikakai|🍮|dish|niuean faikakai
+Pitako pia|🍽️|generic|niuean
+Ika mata|🐟|dish|cook islands raw fish
+Cook Islands poke|🍌|side|banana poke, pawpaw poke, pumpkin poke, poke pudding
+Rukau|🥬|dish|cook islands taro leaves in coconut cream
+Umukai|🍖|dish|umu kai, earth oven feast, umu
+Māroro|🐟|fish|maroro, flying fish
+Curried pawpaw salad|🥗|side|curried papaya salad
+Cook Islands doughnuts|🍩|pastry|island doughnuts, cook island donuts
+Kalua pork|🍖|meat|kālua pork, kalua pig
+Ahi poke|🍣|side|poke, hawaiian poke, shoyu poke, tuna poke
+Huli huli chicken|🍗|meat|huli-huli chicken
+Laulau|🍃|dish|lau lau, pork laulau
+Lomi salmon|🐟|side|lomi lomi salmon, lomilomi salmon
+Squid luau|🦑|dish|squid lu'au, he'e luau
+Chicken long rice|🍜|dish|hawaiian chicken long rice
+Saimin|🍜|bowl|hawaiian noodle soup
+Loco moco|🍳|plate|hawaiian loco moco
+Plate lunch|🍱|plate|hawaiian plate lunch, mixed plate
+Garlic shrimp|🦐|dish|shrimp truck garlic shrimp
+Haupia|🥥|slicePiece|coconut pudding, haupia squares
+Butter mochi|🍡|slicePiece|mochi cake
+Malasada|🍩|pastry|malasadas, portuguese doughnut
+Shave ice|🍧|cone|hawaiian shave ice, shaved ice
+Crack seed|🍬|dried|li hing mui, preserved plum
+Haw flakes|🍬|candy
+Maui-style potato chips|🥔|chips|hawaiian potato chips, kettle chips
+Hawaiian shortbread|🍪|cookie|shortbread cookies
+Hawaiian sweet bread|🍞|bread|portuguese sweet bread, sweet rolls
+Kokoda|🐟|dish|fijian raw fish
+Lovo|🍖|dish|fijian earth oven
+Rourou|🥬|dish|fijian taro leaves
+Hāngī|🍖|dish|hangi, maori earth oven
+Rewena bread|🍞|bread|rewena paraoa, maori bread
+Boil-up|🍲|soup|maori boil up, pork and puha
 `,
   southasian: `
 Chicken tikka masala|🍛|dish|tikka masala
@@ -915,14 +1212,14 @@ Ropa vieja|🥩|dish
 Cuban sandwich|🥪|sandwich|cubano
 Fried plantains|🍌|side|maduros, platanos fritos, dodo
 Tostones|🍌|roll|patacones
-Yuca|🥔|side|cassava
+Yuca|🥔|side|cassava, tavioka, tapioka, manioke, kamoteng kahoy, boiled cassava, mandioca|filipino,pacific
 Ceviche|🐟|side
 Lomo saltado|🥩|dish
 Feijoada|🫘|dish
 Cheese bread|🧀|roll|pao de queijo
 Queso fresco|🧀|cheese
 Churros|🥖|roll|churro
-Flan|🍮|slicePiece
+Flan|🍮|slicePiece|leche flan, flan de leche|filipino,pacific
 Tres leches cake|🍰|cake
 Alfajores|🍪|cookie|alfajor
 Dulce de leche|🍯|jam
@@ -1057,7 +1354,7 @@ Light mayo|🥫|sauce|light mayonnaise
 BBQ sauce|🍖|sauce|barbecue sauce
 Hot sauce|🌶️|dash|tabasco, franks, cholula, valentina
 Sriracha|🌶️|sauce
-Soy sauce|🥫|sauce|shoyu, tamari
+Soy sauce|🥫|sauce|shoyu, tamari, toyo
 Teriyaki sauce|🥫|sauce
 Ranch dressing|🥗|dressing|ranch
 Caesar dressing|🥗|dressing
@@ -1082,7 +1379,7 @@ Tahini|🫘|sauce
 Peanut sauce|🥜|sauce|satay sauce
 Sweet chili sauce|🌶️|sauce
 Hoisin sauce|🥫|sauce
-Fish sauce|🐟|dash|nam pla
+Fish sauce|🐟|dash|nam pla, patis|filipino
 Oyster sauce|🦪|sauce
 Chili crisp|🌶️|sauce|chili oil, lao gan ma
 Buffalo sauce|🌶️|sauce|wing sauce
@@ -1092,6 +1389,12 @@ Chimichurri|🌿|sauce
 Aioli|🧄|sauce|garlic mayo
 Croutons|🍞|seed
 Bacon bits|🥓|seed
+Banana ketchup|🍌|sauce|banana catsup|filipino
+Bagoong|🦐|sauce|bagoong alamang, shrimp paste, fish paste, bagoong isda|filipino
+Spiced vinegar|🌶️|dash|sukang maanghang, sinamak, sawsawan, vinegar dip|filipino
+Lechon sauce|🥫|sauce|liver sauce, sarsa|filipino
+Toyomansi|🍋|dash|soy calamansi dip, toyo calamansi|filipino
+Fina'denne'|🌶️|dash|finadene, finadeni, fina denne, chamorro dipping sauce|pacific
 `,
   seasonings: `
 Salt|🧂|spice|table salt, sea salt, kosher salt, pink salt
@@ -1153,9 +1456,10 @@ Nutritional yeast|🧀|seed|nooch
 Vanilla extract|🍦|dash|vanilla
 Lemon juice|🍋|juice|squeeze of lemon, lemon squeeze
 Lime juice|🍋|juice|squeeze of lime
-Vinegar|🫗|oil|white vinegar, apple cider vinegar, rice vinegar, balsamic vinegar, red wine vinegar
+Vinegar|🫗|oil|white vinegar, apple cider vinegar, rice vinegar, balsamic vinegar, red wine vinegar, suka, cane vinegar, coconut vinegar
 Worcestershire sauce|🥫|dash|worcester sauce
 Capers|🫒|seed
+Calamansi|🍋|juice|kalamansi, calamondin, calamansi squeeze|filipino
 `,
   fats: `
 Butter|🧈|butter
@@ -1210,12 +1514,13 @@ function build() {
     for (const line of block.split('\n')) {
       const t = line.trim();
       if (!t) continue;
-      const [name, emoji, unitSet, aliases = ''] = t.split('|').map(s => s.trim());
+      const [name, emoji, unitSet, aliases = '', also = ''] = t.split('|').map(s => s.trim());
       out.push({
         id: `${cat.id}.${slugify(name)}`,
         name, emoji, cat: cat.id, unitSet,
         units: UNIT_SETS[unitSet] || UNIT_SETS.generic,
         aliases: aliases ? aliases.split(',').map(a => a.trim()).filter(Boolean) : [],
+        also: also ? also.split(',').map(a => a.trim()).filter(Boolean) : [],
       });
     }
   }

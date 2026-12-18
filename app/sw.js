@@ -2,7 +2,7 @@
 // What you log is not stored here; it lives in IndexedDB on this device.
 // VERSION and FILES are written by tools/stamp-sw.mjs — run `npm run stamp` after changing any Crumbs file.
 
-const VERSION = '15b957b1d880';
+const VERSION = '153c3d6a9538';
 const FILES = ["./","./css/app.css","./icons/favicon-32.png","./icons/icon-180.png","./icons/icon-192.png","./icons/icon-512.png","./icons/icon-maskable-512.png","./icons/icon.svg","./index.html","./js/catalog.js","./js/db.js","./js/logic.js","./js/main.js","./js/sync.js","./js/ui.js","./js/units.js","./manifest.webmanifest"];
 
 const CACHE = 'crumbs-' + VERSION;

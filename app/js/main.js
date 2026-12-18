@@ -14,7 +14,7 @@ import * as L from './logic.js';
 import * as Sync from './sync.js';
 import { h, fill, icon, openSheet, closeAllSheets, anySheetOpen, confirmBox, toast, copyText, saveFile, pickFile, downscalePhoto } from './ui.js';
 
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 
 const state = {
   settings: { ...L.DEFAULT_SETTINGS },
@@ -585,8 +585,11 @@ async function addView(query) {
   const browse = () => {
     if (ctx.cat) {
       const cat = CATEGORY_BY_ID[ctx.cat];
-      const list = state.foods.filter(f => f.cat === ctx.cat)
-        .map((f, i) => [f, i]).sort((a, b) => (state.usage[b[0].id]?.count || 0) - (state.usage[a[0].id]?.count || 0) || a[1] - b[1]).map(x => x[0]);
+      // A category's own foods first, then foods from other categories that it also lists
+      // (Filipino shows Lumpia and Coconut water, which live in East Asian and Drinks).
+      const list = state.foods.filter(f => f.cat === ctx.cat || (f.also || []).includes(ctx.cat))
+        .map((f, i) => [f, f.cat === ctx.cat ? i : 1e6 + i])
+        .sort((a, b) => (state.usage[b[0].id]?.count || 0) - (state.usage[a[0].id]?.count || 0) || a[1] - b[1]).map(x => x[0]);
       return [
         h('div', { class: 'section-head' }, h('h2', null, `${cat.emoji} ${cat.name}`), h('span', { class: 'muted' }, `${list.length}`)),
         h('div', { class: 'grid' }, list.map(f => foodTile(f, pick))),
