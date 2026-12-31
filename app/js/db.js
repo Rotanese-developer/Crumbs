@@ -208,6 +208,7 @@ export async function replaceAll(data) {
   st('kv').put({ key: 'usage', value: data.usage || {} });
   st('kv').put({ key: 'days', value: data.days || {} });
   st('kv').put({ key: 'meals', value: data.meals || [] });
+  if (data.plan) st('kv').put({ key: 'plan', value: data.plan });
   await done(tx);
   changed();
 }

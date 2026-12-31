@@ -364,3 +364,14 @@ test('saved meals: cleaned, named and merged from backups', () => {
   assert.equal(L.cleanEntry(E({ addonOf: 'e_1' })).addonOf, 'e_1');
   assert.equal(L.cleanEntry(E({ addonOf: 7 })).addonOf, null);
 });
+
+test('restoring a backup brings the plan back, but never replaces one you have', () => {
+  const plan = { when: 'finish a meal', then: 'log it in Crumbs right after', evening: 'After dinner' };
+  const file = (p) => ({ kind: 'crumbs-backup', plan: p });
+  assert.deepEqual(L.mergeBackup({}, file(plan)).plan, plan);
+  assert.deepEqual(L.mergeBackup({ plan: { when: '', then: '', evening: '' } }, file(plan)).plan, plan);
+  const mine = { when: 'pour a drink', then: 'snap a photo in Crumbs', evening: '' };
+  assert.deepEqual(L.mergeBackup({ plan: mine }, file(plan)).plan, mine);
+  for (const bad of [undefined, null, 'x', { when: 'only half' }, { when: 1, then: {} }]) assert.equal(L.mergeBackup({}, file(bad)).plan, null);
+  assert.equal(L.cleanPlan({ when: 'x'.repeat(500), then: 'y' }).when.length, 80);
+});

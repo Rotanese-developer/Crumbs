@@ -95,6 +95,13 @@ export function once(run) {
   };
 }
 
+/** Ignores taps for a moment, so a double tap on a closing card can't press what was under it. */
+export function ignoreTaps(ms) {
+  const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
+  document.addEventListener('click', stop, true);
+  setTimeout(() => document.removeEventListener('click', stop, true), ms);
+}
+
 // ---------------------------------------------------------------- sheets
 
 /**

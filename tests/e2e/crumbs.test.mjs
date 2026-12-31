@@ -293,6 +293,13 @@ test('Crumbs: backup, restore, CSV, delete everything', async (t) => {
       assert.equal((await entries(page)).length, 2);
     });
 
+    await t.test('choose a plan, so the backup has one', async () => {
+      await nav(page, '#/more', '#your-plan');
+      await page.locator('#your-plan select').nth(0).selectOption('finish a meal');
+      await page.locator('#your-plan select').nth(1).selectOption('snap a photo in Crumbs');
+      await page.waitForSelector('.toast:has-text("Plan saved")');
+    });
+
     let backupPath;
     await t.test('back up: a JSON file with the entries', async () => {
       await nav(page, '#/more', '.more');
@@ -335,6 +342,7 @@ test('Crumbs: backup, restore, CSV, delete everything', async (t) => {
       await nav(page, '#/add', '.search');
       await page.waitForSelector('.section-head:has-text("Your usual")');
       assert.match(await page.textContent('.tile:has-text("Black coffee")'), /12 fl oz/);
+      assert.match(await page.textContent('.plan-note'), /When I finish a meal, I will snap a photo in Crumbs\./);
     });
 
     await t.test('a file that is not a backup is refused', async () => {
@@ -752,6 +760,25 @@ test('Crumbs: sync to a private GitHub repository, and the browser self-test', a
       assert.match(await page.locator('.page.day').innerText(), /Bagel/);
     });
 
+    await t.test('food that syncs in behind the plan card shows once the card closes', async () => {
+      await page.evaluate(async () => { const DB = await import(new URL('./js/db.js', document.baseURI).href); await DB.setKV('plan', { when: 'finish a meal', then: 'log it in Crumbs right after', evening: '' }); });
+      await nav(page, '#/day', '.page.day');
+      const day = JSON.parse(fake.read(dayFile));
+      Object.assign(day.entries.find(e => e.name === 'Bagel'), { qty: 3, updatedAt: new Date(Date.now() + 1000).toISOString() });
+      fake.edit(dayFile, JSON.stringify(day));
+      await page.reload();
+      await page.waitForSelector('dialog.sheet.center[open]');
+      const bagel = async () => (await entries(page)).find(e => e.name === 'Bagel');
+      await waitFor(async () => (await bagel()).qty === 3, 'the change to come in behind the card');
+      await page.locator('dialog.center button', { hasText: 'Got it' }).click();
+      const row = page.locator('.entry', { hasText: 'Bagel' });
+      await page.waitForTimeout(500);
+      assert.match(await row.innerText(), /^3 /m);
+      await row.locator('.check').click();
+      await waitFor(async () => (await bagel()).done, 'the tick');
+      assert.equal((await bagel()).qty, 3, 'ticking it keeps the other device’s amount');
+    });
+
     await t.test('the token stays out of backups; the self-test checks the repository', async () => {
       const exported = await page.evaluate(async () => JSON.stringify(await (await import(new URL('./js/db.js', document.baseURI).href)).exportAll()));
       assert.ok(!exported.includes('right-token'), 'no token in the backup');
@@ -1014,6 +1041,168 @@ test('Crumbs: amount wheel, extras on logged food, and nothing cut off', async (
         assert.equal(body[0], body[1], `sheet does not slide sideways ${at}`);
         await page.locator(`${sheet} button[aria-label=Close]`).click();
         await page.waitForSelector(sheet, { state: 'detached' });
+      }
+    });
+
+    assert.deepEqual(app.errors, []);
+  } finally { await app.close(); }
+});
+
+test('Crumbs: your plan pops up once a day and stays in bold on Today and Add', async (t) => {
+  const app = await openApp({ phone: true, clockTime: new Date(2026, 2, 10, 9, 0) });
+  const { page } = app;
+  page.setDefaultTimeout(8000);
+  const card = 'dialog.sheet.center[open]';
+  const at = (d, h, m = 0) => page.clock.setFixedTime(new Date(2026, 2, d, h, m));
+  const settle = () => page.waitForTimeout(250);
+  const start = async () => { await page.reload(); await page.waitForSelector('#view[data-route]'); await settle(); };
+  /** What an iPhone does with a Home Screen app: it sleeps, then wakes without starting again. */
+  const sleepAndWake = async (d, h, m) => {
+    const turn = (s) => page.evaluate((v) => { Object.defineProperty(document, 'visibilityState', { value: v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, s);
+    await turn('hidden'); await at(d, h, m); await turn('visible'); await settle();
+  };
+  const shown = () => page.locator(card).count();
+  const gotIt = async () => { await page.locator(`${card} button`, { hasText: 'Got it' }).click(); await page.waitForSelector(card, { state: 'detached' }); await settle(); };
+  const pick = async (label, value) => { await page.locator('#your-plan select').nth(['When I', 'I will', 'Memory check'].indexOf(label)).selectOption(value); await settle(); };
+  try {
+    await t.test('without a full plan there is no card and no empty box', async () => {
+      await start();
+      assert.equal(await shown(), 0);
+      await nav(page, '#/more', '#your-plan');
+      await pick('When I', 'finish a meal');
+      await start();
+      assert.equal(await shown(), 0, 'half a plan is not shown');
+      await nav(page, '#/day', '.page.day');
+      assert.equal(await page.locator('.plan-note').count(), 0);
+    });
+
+    await t.test('the first open of the day shows it; "Got it" keeps it away for the day', async () => {
+      await nav(page, '#/more', '#your-plan');
+      await pick('I will', 'log it in Crumbs right after');
+      await pick('Memory check', 'When my evening reminder goes off');
+      await start();
+      assert.equal(await page.textContent(`${card} .plan-main`), 'When I finish a meal, I will log it in Crumbs right after.');
+      assert.equal(await page.textContent(`${card} .plan-evening`), 'When my evening reminder goes off: memory check, then MyFitnessPal.');
+      const box = await page.locator(card).boundingBox(), size = page.viewportSize();
+      assert.ok(Math.abs(box.y + box.height / 2 - size.height / 2) < 3 && Math.abs(box.x + box.width / 2 - size.width / 2) < 3, 'in the middle');
+      await start();
+      assert.equal(await shown(), 1, 'not closed yet, so it comes back');
+      await gotIt();
+      await start();
+      assert.equal(await shown(), 0);
+      await sleepAndWake(10, 21);
+      assert.equal(await shown(), 0);
+    });
+
+    await t.test('bold on Today and Add; not on other days or inside a category', async () => {
+      for (const hash of ['#/day', '#/add']) {
+        await nav(page, hash);
+        const css = await page.$eval('.plan-note', el => ({ weight: +getComputedStyle(el.querySelector('.plan-main')).fontWeight, pad: parseFloat(getComputedStyle(el).paddingTop), below: el.nextElementSibling.getBoundingClientRect().top - el.getBoundingClientRect().bottom }));
+        assert.ok(css.weight >= 700 && css.pad >= 20 && css.below >= 20, `${hash} ${JSON.stringify(css)}`);
+      }
+      for (const hash of ['#/day/2026-03-09', '#/add?cat=fruit', '#/history']) {
+        await nav(page, hash);
+        assert.equal(await page.locator('.plan-note').count(), 0, hash);
+      }
+    });
+
+    await t.test('waking the app the next day shows it once; before 6 AM is still the day before', async () => {
+      await sleepAndWake(11, 1);
+      assert.equal(await shown(), 0, '1 AM still belongs to March 10');
+      await sleepAndWake(11, 7);
+      assert.equal(await shown(), 1);
+      await sleepAndWake(11, 8);
+      assert.equal(await shown(), 1, 'one card, not two');
+      await gotIt();
+      await sleepAndWake(11, 12);
+      assert.equal(await shown(), 0);
+    });
+
+    await t.test('it never covers food you are in the middle of logging', async () => {
+      await nav(page, '#/add', '.search');
+      await page.fill('.search', 'banana');
+      await page.locator('.results .tile').first().click();
+      await page.waitForSelector(`${sheet} .wheel-col`);
+      await sleepAndWake(12, 8);
+      assert.equal(await page.locator('dialog').count(), 1);
+      assert.equal(await shown(), 0);
+      await logFromSheet(page);
+      await sleepAndWake(12, 9);
+      assert.equal(await shown(), 1, 'it waits for the next time');
+    });
+
+    await t.test('"Change my plan" opens the plan, and a change shows everywhere without another card', async () => {
+      await page.locator(`${card} button`, { hasText: 'Change my plan' }).click();
+      await page.waitForSelector('#your-plan');
+      await settle();
+      const top = await page.$eval('#your-plan', el => el.getBoundingClientRect().top);
+      const bar = await page.$eval('.top', el => el.getBoundingClientRect().bottom);
+      assert.ok(top >= bar && top < 200, `plan card is right under the title (${top}, ${bar})`);
+      await pick('When I', 'pour a drink');
+      await nav(page, '#/day', '.plan-note');
+      assert.match(await page.textContent('.plan-note .plan-main'), /^When I pour a drink, /);
+      await start();
+      assert.equal(await shown(), 0);
+    });
+
+    await t.test('a double tap on "Got it" never reaches the food underneath', async () => {
+      await nav(page, '#/add', '.search');
+      const before = (await entries(page)).length;
+      await page.setViewportSize({ width: 390, height: 844 });
+      for (const [i, gap] of [0, 80, 200].entries()) {
+        await at(16 + i, 9);
+        await start();
+        const b = await page.locator(`${card} button`, { hasText: 'Got it' }).boundingBox();
+        const tap = () => page.touchscreen.tap(b.x + b.width / 4, b.y + b.height / 2);
+        await tap();
+        await page.waitForTimeout(gap);
+        await tap();
+        await settle();
+        assert.equal(await page.locator('dialog').count(), 0, `nothing opened (${gap} ms)`);
+        assert.equal((await entries(page)).length, before, `nothing logged (${gap} ms)`);
+        assert.match(page.url(), /#\/add$/);
+      }
+      await page.waitForTimeout(400);
+      await page.locator('.tile').first().tap();
+      await page.waitForTimeout(200);
+      assert.ok(await page.locator('dialog').count() || !/#\/add$/.test(page.url()) || (await entries(page)).length > before, 'taps work again');
+      for (const d of await page.locator('dialog button[aria-label=Close]').all()) await d.click();
+    });
+
+    await t.test('if the phone is too full to save, the buttons still work', async () => {
+      await at(19, 9);
+      await start();
+      await page.evaluate(() => { window.realPut = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
+      await page.locator(`${card} button`, { hasText: 'Change my plan' }).click();
+      await page.waitForSelector('#your-plan');
+      await page.evaluate(() => { IDBObjectStore.prototype.put = window.realPut; });
+      await settle();
+    });
+
+    await t.test('closing it another way counts too: outside tap, Esc, ✕', async () => {
+      const ways = [() => page.mouse.click(10, 10), () => page.keyboard.press('Escape'), () => page.locator(`${card} button[aria-label=Close]`).click()];
+      for (const [i, close] of ways.entries()) {
+        await at(13 + i, 9);
+        await start();
+        assert.equal(await shown(), 1);
+        await close();
+        await page.waitForSelector(card, { state: 'detached' });
+        await settle();
+        await start();
+        assert.equal(await shown(), 0);
+      }
+    });
+
+    await t.test('fits a small phone, large text, and a phone turned sideways', async () => {
+      await at(20, 9);
+      await start();
+      for (const [width, height, rem] of [[390, 844, 16], [390, 660, 16], [320, 568, 21], [844, 390, 16]]) {
+        await page.setViewportSize({ width, height });
+        await page.addStyleTag({ content: `html { font-size: ${rem}px !important; }` });
+        await settle();
+        const r = await page.$eval(card, el => { const b = el.getBoundingClientRect(), s = el.querySelector('.sheet-body'); return { in: b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight, wide: s.scrollWidth - s.clientWidth }; });
+        assert.deepEqual(r, { in: true, wide: 0 }, `${width}x${height}`);
+        await page.locator(`${card} button`, { hasText: 'Got it' }).scrollIntoViewIfNeeded();
       }
     });
 

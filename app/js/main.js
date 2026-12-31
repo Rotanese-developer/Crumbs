@@ -13,16 +13,16 @@ import { ALL_UNITS, formatAmount, formatQty, unitLabel, portionHint, altAmount, 
 import { amountWheel } from './wheel.js';
 import * as L from './logic.js';
 import * as Sync from './sync.js';
-import { h, fill, icon, openSheet, closeAllSheets, anySheetOpen, confirmBox, toast, copyText, saveFile, pickFile, downscalePhoto, growField, once } from './ui.js';
+import { h, fill, icon, openSheet, closeAllSheets, anySheetOpen, confirmBox, toast, copyText, saveFile, pickFile, downscalePhoto, growField, once, ignoreTaps } from './ui.js';
 
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.5.0';
 
 const state = {
   settings: { ...L.DEFAULT_SETTINGS },
   usage: {},          // foodId → { count, last, qty, unit }
   days: {},           // day → { reviewedAt }
   plan: { when: '', then: '', evening: '' },
-  meta: {},           // { introSeen, lastBackupAt, persisted }
+  meta: {},           // { introSeen, lastBackupAt, persisted, planSeenDay }
   custom: [],         // your own foods
   foods: [],          // custom + built-in
   byId: new Map(),
@@ -68,6 +68,7 @@ async function boot() {
   DB.onEntriesChanged(() => scheduleSync());
   window.addEventListener('online', () => scheduleSync(1000));
   if (sync.cfg) scheduleSync(1500);
+  remindPlan();
 }
 
 function setCustomFoods(list) {
@@ -125,6 +126,7 @@ async function render({ keepScroll = false } = {}) {
   view().dataset.route = location.hash; // lets tests wait for a screen to finish drawing
   markTab(tab);
   window.scrollTo(0, keepScroll ? y : 0);
+  if (!keepScroll && query.get('show') === 'plan') document.getElementById('your-plan')?.scrollIntoView();
 }
 
 const refresh = () => render({ keepScroll: true });
@@ -723,17 +725,47 @@ async function addView(query) {
     h('span', null, `Adding to ${L.dayLabel(day, t)}${ctx.meal ? ', ' + L.MEAL_BY_ID[ctx.meal].name : ''}`),
     ctx.from === 'review' ? h('a', { class: 'btn small primary', href: `#/review/${day}` }, 'Back to memory check')
       : h('a', { class: 'btn small', href: `#/day/${day}` }, 'Done')) : null;
-  const planLine = state.plan.when && state.plan.then && !ctx.from && !ctx.cat ? h('p', { class: 'plan-line' }, `Your plan: when I ${state.plan.when}, I ${state.plan.then}.`) : null;
   const strip = todays.length ? h('a', { class: 'today-strip', href: `#/day/${day}` },
     h('span', { class: 'strip-emoji', 'aria-hidden': 'true' }, L.sortEntries(todays, state.settings.dayStartHour).slice(-5).map(entryEmoji).join(' ')),
     h('span', null, `${todays.length} logged ${day === t ? 'today' : 'on ' + L.dayLabel(day, t)}`), icon('next', 18)) : null;
 
   return h('div', { class: 'page add' },
     header(ctx.cat ? CATEGORY_BY_ID[ctx.cat].name : 'What did you eat?', { back, sub: ctx.cat ? null : L.dayLabel(day, t) + ' · ' + L.MEAL_BY_ID[slot].name }),
-    banner, planLine,
+    banner, ctx.from || ctx.cat ? null : planNote(),
     h('div', { class: 'search-wrap' }, icon('search', 18), search,
       h('button', { class: 'icon-btn clear', type: 'button', 'aria-label': 'Clear search', onclick: () => { search.value = ''; drawResults(); search.focus(); } }, icon('close', 18))),
     strip, results);
+}
+
+// ---------------------------------------------------------------- your plan
+
+const hasPlan = () => !!(state.plan.when && state.plan.then);
+
+/** The plan in bold. evening: also the memory check line, if one is chosen. */
+const planLines = ({ evening = false } = {}) => [
+  h('p', { class: 'plan-main' }, `When I ${state.plan.when}, I will ${state.plan.then}.`),
+  evening && state.plan.evening ? h('p', { class: 'plan-evening' }, `${state.plan.evening}: memory check, then MyFitnessPal.`) : null,
+];
+
+/** The plan at the top of Today and Add (nothing until both parts are chosen). */
+function planNote(opts) {
+  return hasPlan() ? h('section', { class: 'plan-note', 'aria-label': 'Your plan' }, h('p', { class: 'plan-label' }, 'Your plan'), planLines(opts)) : null;
+}
+
+/**
+ * Shows the plan in the middle of the screen, the first time Crumbs is opened (or woken) each day.
+ * It counts as seen once it's closed, and never covers something you're in the middle of.
+ */
+async function remindPlan() {
+  if (!hasPlan() || state.meta.planSeenDay === today() || anySheetOpen()) return;
+  const change = await openSheet('Your plan for today', (close) => h('div', { class: 'plan-card' },
+    planLines({ evening: true }),
+    h('button', { class: 'btn primary big', type: 'button', onclick: () => close() }, 'Got it'),
+    h('button', { class: 'btn ghost', type: 'button', onclick: () => close(true) }, 'Change my plan')),
+  { className: 'center' });
+  ignoreTaps(400); // the second half of a double tap would log the food underneath
+  await saveMeta({ planSeenDay: today() }).catch(console.warn); // phone full: it shows again next time, nothing is lost
+  if (change) go('#/more?show=plan');
 }
 
 // ---------------------------------------------------------------- Day screen
@@ -771,6 +803,7 @@ async function dayView(day) {
         total ? h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Copy this day as text', onclick: async () => toast(await copyText(L.dayText(entries, L.dayLabel(day, t), state.settings.dayStartHour)) ? 'Copied. Paste it into Notes or a message.' : 'Couldn’t copy on this device.') }, icon('copy')) : null,
         day < t ? h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Next day', onclick: () => go(`#/day/${L.addDays(day, 1)}`) }, icon('next')) : h('span', { class: 'top-spacer' })),
     }),
+    day === t ? planNote({ evening: true }) : null,
     total ? null : h('div', { class: 'card empty' }, h('p', null, day === t ? 'Nothing logged yet today.' : 'Nothing was logged on this day.'),
       h('a', { class: 'btn primary', href: day === t ? '#/add' : `#/add?day=${day}` }, 'Add food')),
     progress, groups);
@@ -1053,7 +1086,7 @@ async function moreView() {
   const saveSettings = async (patch) => { state.settings = { ...state.settings, ...patch }; await DB.setKV('settings', state.settings); toast('Saved'); };
   const savePlan = async (patch) => { state.plan = { ...state.plan, ...patch }; await DB.setKV('plan', state.plan); };
 
-  const planCard = h('section', { class: 'card' },
+  const planCard = h('section', { class: 'card', id: 'your-plan' },
     h('h2', null, 'Your plan'),
     h('p', { class: 'muted' }, 'A specific “when…, then…” plan works better than meaning to remember. Pick a moment you already have every time you eat.'),
     h('label', { class: 'mini' }, h('span', null, 'When I…'),
@@ -1065,7 +1098,7 @@ async function moreView() {
     h('label', { class: 'mini' }, h('span', null, 'Memory check and MyFitnessPal:'),
       h('select', { class: 'field', value: state.plan.evening, onchange: (e) => savePlan({ evening: e.target.value }).then(() => toast('Plan saved')) },
         h('option', { value: '' }, 'Choose when'), EVENING_OPTIONS.map(o => h('option', { value: o }, o)))),
-    h('p', { class: 'muted' }, 'Your plan shows at the top of the Add screen.'));
+    h('p', { class: 'muted' }, 'Your plan pops up the first time you open Crumbs each day, and stays at the top of Today and Add.'));
 
   const recent = await DB.entriesBetween(L.addDays(today(), -28), L.addDays(today(), -1));
   const times = { ...L.DEFAULT_SETTINGS.reminderTimes, ...(s.reminderTimes || {}) };
@@ -1205,7 +1238,7 @@ async function restore() {
     const { entriesAdded, entriesUpdated, foodsAdded, mealsAdded } = merged.stats;
     if (!await confirmBox('Restore this backup?', `It adds ${entriesAdded} ${entriesAdded === 1 ? 'entry' : 'entries'}, updates ${entriesUpdated}, and adds ${foodsAdded} of your foods and ${mealsAdded} saved ${mealsAdded === 1 ? 'meal' : 'meals'}. Nothing on this device is deleted.`, { ok: 'Restore' })) return;
     await DB.replaceAll(merged);
-    state.usage = merged.usage; state.days = merged.days; state.meals = merged.meals;
+    state.usage = merged.usage; state.days = merged.days; state.meals = merged.meals; state.plan = { ...state.plan, ...merged.plan };
     updateBadge();
     setCustomFoods(await DB.customFoods());
     toast('Restored.');
@@ -1326,7 +1359,13 @@ async function runSync({ quiet = true } = {}) {
       if (!sync.cfg) return null; // turned off while it ran
       sync.state = out.state; sync.lastAt = out.state.lastSyncAt; sync.lastError = '';
       await DB.setKV('syncState', sync.state);
-      if (out.report.downloaded || out.report.removedHere) { updateBadge(); if (!anySheetOpen() && !location.hash.startsWith('#/more')) refresh(); }
+      if (out.report.downloaded || out.report.removedHere) {
+        updateBadge();
+        const redraw = () => { if (!location.hash.startsWith('#/more')) refresh(); };
+        const sheet = document.querySelector('dialog.sheet[open]');
+        // Behind an open sheet, wait until it closes: an old amount left on screen could be saved over the new one.
+        if (sheet) sheet.addEventListener('close', redraw, { once: true }); else redraw();
+      }
       if (!quiet) toast(syncSummary(out.report));
       return out.report;
     } catch (e) {
@@ -1534,9 +1573,11 @@ let lastDay = null;
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { if (sync.pending) runSync(); return; }
   if (sync.cfg && (!sync.lastAt || Date.now() - Date.parse(sync.lastAt) > 60000)) scheduleSync(800);
+  if (!lastDay || anySheetOpen()) return; // still starting, or in the middle of something: next time
   const d = today();
-  if (lastDay && d !== lastDay && !anySheetOpen()) render({ keepScroll: false });
+  const drawn = d !== lastDay ? render({ keepScroll: false }) : null;
   lastDay = d;
+  Promise.resolve(drawn).then(remindPlan); // an iPhone often wakes the app instead of starting it again
 });
 
 boot().then(() => { lastDay = today(); });

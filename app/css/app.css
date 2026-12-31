@@ -174,7 +174,11 @@ select.field { appearance: none; -webkit-appearance: none; background-image: lin
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   background: var(--accent-soft); border-radius: 12px; padding: 8px 8px 8px 14px; margin-bottom: 10px; font-weight: 600;
 }
-.plan-line { font-size: 0.88rem; color: var(--text-2); margin: -2px 0 10px; text-align: center; }
+.plan-note { margin: 16px 0 24px; padding: 20px; border-radius: 16px; background: var(--accent-soft); }
+.plan-label { font-size: 0.82rem; font-weight: 600; color: var(--text-2); margin: 0 0 6px; }
+.plan-main { font-size: 1.2rem; font-weight: 800; line-height: 1.4; margin: 0; text-wrap: pretty; }
+.plan-evening { font-weight: 700; line-height: 1.45; margin: 12px 0 0; text-wrap: pretty; }
+#your-plan { scroll-margin-top: calc(env(safe-area-inset-top) + 72px); }
 
 /* ------------------------------------------------------------------ Add screen */
 .search-wrap {
@@ -245,6 +249,14 @@ dialog.sheet[open] { animation: sheet-in 0.22s ease-out; }
 .sheet-body { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 16px calc(16px + env(safe-area-inset-bottom)); overscroll-behavior: contain; }
 dialog.sheet.small .sheet-body { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
 .confirm p { color: var(--text-2); }
+/* a card in the middle of the screen (the daily plan) */
+dialog.sheet.center { inset: 0; margin: auto; width: calc(100% - 40px); max-width: 420px; height: fit-content; border-radius: 20px; }
+dialog.sheet.center .sheet-body { padding: 0 24px 16px; }
+dialog.sheet.center .sheet-head { padding-left: 24px; }
+.plan-card { display: grid; gap: 8px; }
+.plan-card .plan-main { font-size: 1.5rem; line-height: 1.3; margin: 16px 0 0; }
+.plan-card .plan-evening { margin: 8px 0 0; }
+.plan-card .btn.big { margin-top: 24px; }
 
 .log-food { display: flex; align-items: center; gap: 12px; margin: 4px 0 12px; }
 .log-emoji { font-size: 2.6rem; line-height: 1; flex: none; }

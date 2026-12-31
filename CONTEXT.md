@@ -57,6 +57,15 @@ Every point is labelled:
 - **Tests run:** 52 unit tests and 60 browser steps pass in Chromium at iPhone size. A one-off sweep logged all 1,387 foods with the wheel and an extra, then reopened each from Today and added another. An independent review found 8 main issues, all addressed.
 - **Not tested:** a real iPhone or Safari. The Day box fix and how the wheel feels need the owner's check.
 
+### Update, 31 Dec 2026: version 1.5 **[Verified unless marked]**
+
+- **Your plan, once a day** (`remindPlan` in `main.js`): a card in the middle with the plan in bold, "Got it" and "Change my plan". It shows the first time Crumbs is opened or woken each day (the day starts at the hour in Settings), counts as seen once closed (`meta.planSeenDay`), and waits if another sheet is open. The owner chose to keep the menus, with no typing **[Owner]**.
+- **In bold on Today and Add** (`planNote`), with space around it. Nothing shows until both parts of the plan are chosen.
+- **Restoring a backup brings the plan back** (it was saved but never restored). A plan already on the device wins.
+- **An independent review found two serious problems, both fixed:** food syncing in behind an open sheet now shows when the sheet closes (an old amount on screen could be saved over the new one), and a double tap on the card can't log the food underneath (`ignoreTaps`).
+- **Tests run:** 53 unit tests and 72 browser steps pass in Chromium at iPhone size.
+- **Not tested:** a real iPhone.
+
 ---
 
 ## 1. The task

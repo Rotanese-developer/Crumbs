@@ -591,6 +591,13 @@ function cleanUsage(u) {
   return out;
 }
 
+/** A usable plan (both main parts chosen, short text only), or null. */
+export function cleanPlan(p) {
+  const text = (v) => (typeof v === 'string' ? v.trim().slice(0, 80) : '');
+  const plan = { when: text(p?.when), then: text(p?.then), evening: text(p?.evening) };
+  return plan.when && plan.then ? plan : null;
+}
+
 /**
  * Merges a backup into what's on the device. For the same id (entry, food or saved meal),
  * the newer updatedAt wins. Usage counts keep the larger count. Settings on this device are kept.
@@ -626,6 +633,7 @@ export function mergeBackup(local, incoming) {
   for (const p of incoming.photos || []) if (p && typeof p.id === 'string' && typeof p.data === 'string' && p.data.startsWith('data:image/') && !have.has(p.id)) photos.push({ id: p.id, data: p.data });
   return {
     entries: entries.list, foods: foods.list, meals: meals.list, usage, days, photos,
+    plan: cleanPlan(local.plan) || cleanPlan(incoming.plan), // a plan already on this device wins
     stats: { entriesAdded: entries.added, entriesUpdated: entries.updated, foodsAdded: foods.added, mealsAdded: meals.added },
   };
 }
