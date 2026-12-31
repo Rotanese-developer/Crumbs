@@ -45,6 +45,18 @@ Every point is labelled:
 - **Names only, no meanings** for items the owner's lists marked preliminary or that could not be checked (for example Jāibo, Namonamo, Ukaeb, Billum, Puleleti): their aliases only name the island group. Okolehao and a "laulau drink" were left out, because the lists marked them unverified. **[Assumption: the owner may want to correct these.]**
 - **Tests:** unit 51/51, browser 52/52, run twice.
 
+### Update, 31 Dec 2026: version 1.4 **[Verified unless marked]**
+
+- **Amount wheel** (`app/js/wheel.js`), for foods and extras: DEC (hundredths) and FRAC (eighths and thirds). The owner asked for the wheel as the only way to set an amount **[Owner]**, so typing, − / + and the quick amounts are gone. Grams and ml get one column per digit. A stored amount only changes when someone moves the wheel; one that isn't a fraction (2.4) opens in DEC.
+- **Extras on logged food:** opening a food from Today shows its extras and can add, change or remove them (`saveExtras` in `main.js`). An extra opened by itself links to its food.
+- **Text that was cut off:** long names and notes wrap everywhere. The Day box ran off the screen on the owner's iPhone (seen in a screenshot).
+- **Search:** typo guesses only appear when nothing really matches ("cool" found Cook Islands foods). The extras search puts sauces, seasonings, fats and dairy first.
+- **Double tap** on Log it or Save used to log twice; fixed.
+- **Suggested extras** now cover drinks, alcohol, Filipino and Pacific foods. Sweets, nuts, dairy, sauces, seasonings, fats and supplements show only "More…" unless a rule fits.
+- **Today shows every entry**, even an extra whose food is itself an extra. Removing an extra offers Undo. Editing an old entry no longer changes "Same as last time".
+- **Tests run:** 52 unit tests and 60 browser steps pass in Chromium at iPhone size. A one-off sweep logged all 1,387 foods with the wheel and an extra, then reopened each from Today and added another. An independent review found 8 main issues, all addressed.
+- **Not tested:** a real iPhone or Safari. The Day box fix and how the wheel feels need the owner's check.
+
 ---
 
 ## 1. The task

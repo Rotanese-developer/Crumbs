@@ -71,6 +71,30 @@ export function icon(name, size = 22) {
   return svg;
 }
 
+/**
+ * A one-line text box that grows taller instead of hiding the end of long text.
+ * Enter submits its form (it never adds a line).
+ */
+export function growField(attrs) {
+  const el = h('textarea', { rows: '1', ...attrs, class: `field grow ${attrs.class || ''}`.trim() });
+  const fit = () => { el.style.height = 'auto'; el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`; };
+  el.addEventListener('input', () => { if (/[\r\n]/.test(el.value)) el.value = el.value.replace(/[\r\n]+/g, ' '); fit(); });
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); el.form?.requestSubmit(); } });
+  let width = 0;
+  new ResizeObserver(() => { if (el.clientWidth && el.clientWidth !== width) { width = el.clientWidth; fit(); } }).observe(el);
+  return el;
+}
+
+/** Wraps an async action so a second tap while it's still running does nothing. */
+export function once(run) {
+  let busy = false;
+  return async () => {
+    if (busy) return undefined;
+    busy = true;
+    try { return await run(); } finally { busy = false; }
+  };
+}
+
 // ---------------------------------------------------------------- sheets
 
 /**

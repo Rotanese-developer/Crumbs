@@ -132,7 +132,27 @@ export function unitLabel(unit, qty) {
   return unit + 's';
 }
 
-const FRACTIONS = [[0.25, '¼'], [0.5, '½'], [0.75, '¾'], [1 / 3, '⅓'], [2 / 3, '⅔'], [0.125, '⅛']];
+/** The fractions on the amount wheel, smallest first. */
+export const AMOUNT_FRACTIONS = [[0, '–'], [1 / 8, '⅛'], [1 / 4, '¼'], [1 / 3, '⅓'], [3 / 8, '⅜'], [1 / 2, '½'], [5 / 8, '⅝'], [2 / 3, '⅔'], [3 / 4, '¾'], [7 / 8, '⅞']];
+
+/** Close enough to call it that fraction: 0.33 and 0.333 are ⅓, but 0.13 and 0.38 stay decimals. */
+const NEAR = 0.0045;
+
+const METRIC = new Set(['g', 'ml']);
+export function isMetric(unit) { return METRIC.has(unit); }
+
+/** Can the FRAC wheel show this amount as it is? */
+export function isFraction(q) {
+  const rest = q - Math.floor(q + 1e-9);
+  return AMOUNT_FRACTIONS.some(([v]) => Math.abs(rest - v) < NEAR);
+}
+
+/** The nearest amount the FRAC wheel has: 2.4 → 2.375 (2⅜), 0.96 → 1. Never less than ⅛. */
+export function toFraction(q) {
+  const whole = Math.floor(q + 1e-9), rest = q - whole;
+  const near = [...AMOUNT_FRACTIONS.map(f => f[0]), 1].reduce((a, b) => (Math.abs(b - rest) < Math.abs(a - rest) ? b : a));
+  return Math.max(0.125, Math.round((whole + near) * 1000) / 1000);
+}
 
 /** Shows a quantity the way a person would write it: 1.5 → '1½', 0.25 → '¼', 2.4 → '2.4'. */
 export function formatQty(q) {
@@ -141,52 +161,13 @@ export function formatQty(q) {
   const whole = Math.floor(n + 1e-9);
   const frac = n - whole;
   if (frac < 1e-6) return String(whole);
-  for (const [v, s] of FRACTIONS) if (Math.abs(frac - v) < 0.01) return (whole ? String(whole) : '') + s;
+  for (const [v, s] of AMOUNT_FRACTIONS) if (Math.abs(frac - v) < NEAR) return (whole ? String(whole) : '') + s;
   return String(Math.round(n * 100) / 100);
 }
 
 /** '1½ cups', '3 oz', '1 large'. */
 export function formatAmount(qty, unit) {
   return `${formatQty(qty)} ${unitLabel(unit, Number(qty))}`;
-}
-
-const METRIC = new Set(['g', 'ml']);
-const OUNCES = new Set(['oz', 'fl oz']);
-
-/** Quick-pick amounts for a unit: grams get 50/100/150…, ounces 1/2/3/4/6/8, counts ¼/½/1… */
-export function quickAmounts(unit) {
-  if (METRIC.has(unit)) return [25, 50, 100, 150, 200, 250];
-  if (OUNCES.has(unit)) return [1, 2, 3, 4, 6, 8];
-  if (unit === 'lb' || unit === 'kg' || unit === 'l') return [0.25, 0.5, 1, 1.5, 2];
-  return [0.25, 0.5, 1, 1.5, 2, 3];
-}
-
-/** How much + and − change the amount. */
-export function stepFor(unit) {
-  if (METRIC.has(unit)) return 10;
-  if (unit === 'lb' || unit === 'kg' || unit === 'l') return 0.25;
-  return 0.5;
-}
-
-/** Turns typed text into a quantity: '1 1/2', '1½', '.5', '2,5' → numbers; nonsense → null. */
-export function parseQty(text) {
-  if (typeof text === 'number') return Number.isFinite(text) && text > 0 ? text : null;
-  let s = String(text || '').trim().replace(',', '.');
-  if (!s) return null;
-  const glyph = { '¼': 0.25, '½': 0.5, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': 0.125 };
-  let total = 0;
-  const m = s.match(/^(\d+(?:\.\d+)?)?\s*([¼½¾⅓⅔⅛])$/);
-  if (m) { total = (m[1] ? Number(m[1]) : 0) + glyph[m[2]]; return total > 0 ? total : null; }
-  const mixed = s.match(/^(?:(\d+)\s+)?(\d+)\/(\d+)$/);
-  if (mixed) {
-    const d = Number(mixed[3]);
-    if (!d) return null;
-    total = (mixed[1] ? Number(mixed[1]) : 0) + Number(mixed[2]) / d;
-    return total > 0 ? total : null;
-  }
-  if (!/^\d*\.?\d+$/.test(s)) return null;
-  total = Number(s);
-  return total > 0 ? total : null;
 }
 
 // ---------------------------------------------------------------- portion helpers

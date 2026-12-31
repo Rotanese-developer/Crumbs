@@ -9,12 +9,13 @@
 
 import * as DB from './db.js';
 import { FOODS, CATEGORIES, CATEGORY_BY_ID, EMOJI_PALETTE, slugify } from './catalog.js';
-import { ALL_UNITS, formatAmount, formatQty, quickAmounts, stepFor, parseQty, unitLabel, portionHint, altAmount, handOptions } from './units.js';
+import { ALL_UNITS, formatAmount, formatQty, unitLabel, portionHint, altAmount, handOptions } from './units.js';
+import { amountWheel } from './wheel.js';
 import * as L from './logic.js';
 import * as Sync from './sync.js';
-import { h, fill, icon, openSheet, closeAllSheets, anySheetOpen, confirmBox, toast, copyText, saveFile, pickFile, downscalePhoto } from './ui.js';
+import { h, fill, icon, openSheet, closeAllSheets, anySheetOpen, confirmBox, toast, copyText, saveFile, pickFile, downscalePhoto, growField, once } from './ui.js';
 
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 
 const state = {
   settings: { ...L.DEFAULT_SETTINGS },
@@ -260,8 +261,12 @@ function afterLog(ctx) {
   refresh();
 }
 
-/** The portion sheet: amount (with hand and gram hints), add-ons, meal, time, note, photo. Resolves true when saved. */
-function logSheet({ food, ctx = {}, entry = null }) {
+/**
+ * The portion sheet: amount (with hand and gram hints), add-ons, meal, time, note, photo.
+ * Editing a logged entry also takes its extras (salt, sauce… logged with it), or, when the
+ * entry is itself an extra, the food it went on. Resolves true when saved.
+ */
+function logSheet({ food, ctx = {}, entry = null, extras = [], parent = null }) {
   const editing = !!entry;
   const u = state.usage[food.id];
   const units = [...new Set([...(food.units || ['serving']), ...(entry && !(food.units || []).includes(entry.unit) ? [entry.unit] : [])])];
@@ -274,18 +279,24 @@ function logSheet({ food, ctx = {}, entry = null }) {
     time: '', note: entry ? entry.note : '',
     photo: null, photoChanged: false,
     name: entry ? entry.name : food.name,
-    addons: new Map(), // food id → { food, qty, unit }
+    addons: new Map(), // food id → { food, qty, unit, entry? } (entry: already logged)
   };
+  for (const x of extras) {
+    // Two of the same extra, or one whose food is gone, get a key of their own.
+    const known = state.byId.get(x.foodId);
+    const f = known && !s.addons.has(known.id) ? known : { id: `entry:${x.id}`, adhoc: true, name: x.name, emoji: entryEmoji(x), units: known?.units || [x.unit, 'serving', 'piece', 'cup', 'oz', 'g'] };
+    s.addons.set(f.id, { food: f, qty: x.qty, unit: x.unit, entry: x });
+  }
+  const logged = new Map([...s.addons].map(([id, a]) => [id, { ...a }]));
   s.time = entry ? entry.time : (s.day === t ? nowTime() : L.MEAL_BY_ID[s.meal].defaultTime);
   if (s.unit && !units.includes(s.unit)) units.push(s.unit);
-  const lastAddons = editing ? [] : (u?.addons || []).filter(a => state.byId.has(a.id));
-  const suggestions = editing ? [] : L.addonSuggestions(food, state.byId, state.usage, 8);
+  const lastAddons = (u?.addons || []).filter(a => state.byId.has(a.id));
+  const suggestions = L.addonSuggestions(food, state.byId, state.usage, 8);
 
   return openSheet(editing ? 'Edit entry' : 'How much?', (close) => {
-    const qtyInput = h('input', { class: 'qty-input', type: 'text', inputmode: 'decimal', autocomplete: 'off', 'aria-label': 'Amount', value: formatQty(s.qty) });
+    const qtyOut = h('span', { class: 'qty-out' });
     const unitWord = h('span', { class: 'qty-unit' });
     const hint = h('p', { class: 'portion-hint', 'aria-live': 'polite' });
-    const quick = h('div', { class: 'chips', role: 'group', 'aria-label': 'Quick amounts' });
     const unitChips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Unit' });
     const moreUnits = h('div', { class: 'chips more-units', role: 'group', 'aria-label': 'More units', hidden: true });
     const hands = handOptions(units, food.cat);
@@ -295,16 +306,13 @@ function logSheet({ food, ctx = {}, entry = null }) {
     const err = h('p', { class: 'form-error', role: 'alert' });
     const submit = h('button', { type: 'submit', class: 'btn primary big' }, editing ? 'Save' : 'Log it');
 
-    const setQty = (q, { fromInput = false } = {}) => {
-      s.qty = Math.max(0, Math.round(q * 1000) / 1000);
-      if (!fromInput) qtyInput.value = formatQty(s.qty);
+    const showQty = () => {
+      qtyOut.textContent = formatQty(s.qty);
       unitWord.textContent = unitLabel(s.unit, s.qty || 2);
       hint.textContent = portionHint(s.qty, s.unit, food.cat);
-      for (const b of quick.children) b.setAttribute('aria-pressed', String(Math.abs(Number(b.dataset.q) - s.qty) < 1e-6));
     };
-    const drawQuick = () => {
-      quick.replaceChildren(...quickAmounts(s.unit).map(q => h('button', { type: 'button', class: 'chip', dataset: { q }, onclick: () => setQty(q) }, formatQty(q))));
-    };
+    const wheelOptions = { mode: state.meta.amountMode || 'frac', onMode: (m) => { wheelOptions.mode = m; saveMeta({ amountMode: m }); } };
+    const wheel = amountWheel({ ...wheelOptions, readout: h('div', { class: 'qty-box' }, qtyOut, unitWord), qty: s.qty, unit: s.unit, onChange: (q) => { s.qty = q; err.textContent = ''; showQty(); } });
     const setUnit = (un, qty = null) => {
       const was = s.unit;
       s.unit = un;
@@ -312,7 +320,7 @@ function logSheet({ food, ctx = {}, entry = null }) {
       // Switching between counts and weights: reset to a sensible starting amount.
       if (qty != null) s.qty = qty;
       else if ((/^(g|ml)$/.test(un)) !== (/^(g|ml)$/.test(was))) s.qty = /^(g|ml)$/.test(un) ? 100 : 1;
-      drawUnits(); drawQuick(); setQty(s.qty);
+      drawUnits(); wheel.set(s.qty, un); showQty();
       moreUnits.hidden = true;
     };
     const drawUnits = () => {
@@ -323,7 +331,7 @@ function logSheet({ food, ctx = {}, entry = null }) {
       moreUnits.replaceChildren(...ALL_UNITS.filter(x => !units.includes(x)).map(mk));
     };
     fill(handBox,
-      h('p', { class: 'muted small' }, 'No measuring cups? Compare it with your hand. Tap one, then use + for more. Hands differ, so it’s an estimate.'),
+      h('p', { class: 'muted small' }, 'No measuring cups? Compare it with your hand. Tap one, then spin the wheel for more. Hands differ, so it’s an estimate.'),
       h('div', { class: 'hand-grid' }, hands.map(g => h('button', { type: 'button', class: 'hand-btn', onclick: () => { setUnit(g.unit, g.qty); handBox.hidden = true; } },
         h('span', { class: 'hand-emoji', 'aria-hidden': 'true' }, g.emoji),
         h('span', null, h('strong', null, `${g.name} ≈ ${formatAmount(g.qty, g.unit)}`), h('br'), h('span', { class: 'muted' }, g.tip))))));
@@ -336,26 +344,30 @@ function logSheet({ food, ctx = {}, entry = null }) {
     const addonMore = h('div', { class: 'addon-more', hidden: true }, addonSearch, addonResults);
     const toggleAddon = (f) => {
       if (s.addons.has(f.id)) s.addons.delete(f.id);
-      else s.addons.set(f.id, { food: f, ...L.addonPortion(f, food.id, state.usage) });
+      // Taking an already logged extra off and putting it back keeps its entry.
+      else s.addons.set(f.id, logged.has(f.id) ? { ...logged.get(f.id) } : { food: f, ...L.addonPortion(f, food.id, state.usage) });
       drawAddons();
     };
     const addonChip = (f) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(s.addons.has(f.id)), onclick: () => toggleAddon(f) },
       h('span', { 'aria-hidden': 'true' }, f.emoji + ' '), f.name);
     const drawAddonResults = () => {
       const q = addonSearch.value.trim();
-      const list = q ? L.searchFoods(q, state.foods, state.usage, 24).filter(f => f.id !== food.id)
+      const list = q ? L.searchFoods(q, state.foods, state.usage, 24, { prefer: L.EXTRA_CATS }).filter(f => f.id !== food.id)
         : state.foods.filter(f => f.cat === 'seasonings');
       addonResults.replaceChildren(...list.map(addonChip));
     };
     addonSearch.addEventListener('input', drawAddonResults);
     addonSearch.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addonSearch.blur(); } });
     const sameAsLast = () => {
-      s.addons = new Map(lastAddons.map(a => [a.id, { food: state.byId.get(a.id), qty: a.qty, unit: a.unit }]));
+      // On a logged entry this only adds what's missing: it never drops or changes a logged extra.
+      const last = lastAddons.map(a => [a.id, { food: state.byId.get(a.id), qty: a.qty, unit: a.unit }]);
+      s.addons = new Map(editing ? [...last.map(([id, a]) => [id, logged.has(id) ? { ...logged.get(id) } : a]), ...s.addons] : last);
       drawAddons();
     };
+    let openAddon = null, openWheel = null; // the extra whose wheel is open
     const drawAddons = () => {
-      const shown = [...new Map([...suggestions, ...[...s.addons.values()].map(a => a.food)].map(f => [f.id, f])).values()];
-      const isSame = lastAddons.length && lastAddons.length === s.addons.size && lastAddons.every(a => s.addons.has(a.id));
+      const shown = [...new Map([...suggestions, ...[...logged.values(), ...s.addons.values()].map(a => a.food)].map(f => [f.id, f])).values()];
+      const isSame = lastAddons.length && (editing || lastAddons.length === s.addons.size) && lastAddons.every(a => s.addons.has(a.id));
       fill(addonChips,
         lastAddons.length ? h('button', { type: 'button', class: 'chip accent', 'aria-pressed': String(!!isSame), onclick: sameAsLast }, '↺ Same as last time') : null,
         shown.map(addonChip),
@@ -365,24 +377,26 @@ function logSheet({ food, ctx = {}, entry = null }) {
           if (!addonMore.hidden) { drawAddonResults(); addonSearch.focus(); }
         } }, 'More…'));
       if (!addonMore.hidden) drawAddonResults();
+      openWheel = null;
       addonRows.replaceChildren(...[...s.addons.values()].map(a => {
-        const amount = h('span', { class: 'addon-amt', 'aria-live': 'polite' }, formatQty(a.qty));
-        const unitSel = h('select', { class: 'addon-unit', 'aria-label': `${a.food.name} portion`, onchange: (e) => { a.unit = e.target.value; } },
+        const amount = h('button', { type: 'button', class: 'addon-amt', 'aria-expanded': String(openAddon === a.food.id), onclick: () => { openAddon = openAddon === a.food.id ? null : a.food.id; drawAddons(); if (openAddon) openWheel.el.scrollIntoView({ block: 'center' }); } });
+        const showAmount = () => { amount.textContent = formatQty(a.qty); amount.setAttribute('aria-label', `${a.food.name} amount: ${formatQty(a.qty)}`); };
+        showAmount();
+        const spin = openAddon === a.food.id ? amountWheel({ ...wheelOptions, qty: a.qty, unit: a.unit, label: `${a.food.name} amount`, onChange: (q) => { a.qty = q; err.textContent = ''; showAmount(); } }) : null;
+        if (spin) openWheel = spin;
+        const unitSel = h('select', { class: 'addon-unit', 'aria-label': `${a.food.name} portion`, onchange: (e) => { a.unit = e.target.value; spin?.set(a.qty, a.unit); } },
           [...new Set([...(a.food.units || []), a.unit])].map(x => h('option', { value: x, selected: x === a.unit }, x)));
         unitSel.value = a.unit;
-        const step = (d) => { a.qty = Math.max(0.25, Math.round((a.qty + d) * 100) / 100); amount.textContent = formatQty(a.qty); };
-        return h('li', null,
+        return h('li', null, h('div', { class: 'addon-line' },
           h('span', { class: 'addon-emoji', 'aria-hidden': 'true' }, a.food.emoji),
           h('span', { class: 'addon-name' }, a.food.name),
-          h('button', { type: 'button', class: 'mini-btn', 'aria-label': `Less ${a.food.name}`, onclick: () => step(a.qty > 1 ? -0.5 : -0.25) }, '−'),
-          amount,
-          h('button', { type: 'button', class: 'mini-btn', 'aria-label': `More ${a.food.name}`, onclick: () => step(a.qty >= 1 ? 0.5 : 0.25) }, '+'),
-          unitSel,
-          h('button', { type: 'button', class: 'mini-btn ghost', 'aria-label': `Remove ${a.food.name}`, onclick: () => toggleAddon(a.food) }, '✕'));
+          amount, unitSel,
+          h('button', { type: 'button', class: 'mini-btn ghost', 'aria-label': `Remove ${a.food.name}`, onclick: () => toggleAddon(a.food) }, '✕')), spin?.el);
       }));
-      submit.textContent = s.addons.size ? `Log it + ${s.addons.size} ${s.addons.size === 1 ? 'extra' : 'extras'}` : 'Log it';
+      if (!editing) submit.textContent = s.addons.size ? `Log it + ${s.addons.size} ${s.addons.size === 1 ? 'extra' : 'extras'}` : 'Log it';
     };
-    const addonSection = editing ? null : h('div', { class: 'addons' },
+    const addonSection = parent ? h('p', { class: 'muted extra-of' }, `Logged with ${parent.name}. `,
+      h('button', { type: 'button', class: 'btn small', onclick: async () => { if (await save()) editEntry(parent.id); } }, `Save and open ${parent.name}`)) : h('div', { class: 'addons' },
       h('div', { class: 'label' }, suggestions.length ? 'Anything on it or with it?' : 'Anything with it?'),
       addonChips, addonRows, addonMore);
     const drawMeals = () => {
@@ -404,20 +418,19 @@ function logSheet({ food, ctx = {}, entry = null }) {
         data ? h('button', { type: 'button', class: 'btn small ghost', onclick: () => { s.photo = null; s.photoChanged = true; drawPhoto(); } }, 'Remove photo') : null);
     };
 
-    qtyInput.addEventListener('input', () => { const q = parseQty(qtyInput.value); if (q) setQty(q, { fromInput: true }); });
-    qtyInput.addEventListener('blur', () => setQty(parseQty(qtyInput.value) || s.qty));
-    qtyInput.addEventListener('focus', () => qtyInput.select());
-
-    const nameInput = (food.adhoc || editing) ? h('input', { class: 'field', type: 'text', value: s.name, maxlength: 120, autocomplete: 'off', 'aria-label': 'Food name', oninput: (e) => { s.name = e.target.value; } }) : null;
+    const nameInput = (food.adhoc || editing) ? growField({ value: s.name, maxlength: 120, autocomplete: 'off', 'aria-label': 'Food name', oninput: (e) => { s.name = e.target.value; } }) : null;
     const timeInput = h('input', { class: 'field', type: 'time', value: s.time, 'aria-label': 'Time', oninput: (e) => { s.time = e.target.value; } });
     const dayInput = h('input', { class: 'field', type: 'date', value: s.day, max: L.addDays(t, 1), 'aria-label': 'Day', oninput: (e) => { if (L.isDay(e.target.value)) s.day = e.target.value; } });
-    const noteInput = h('input', { class: 'field', type: 'text', value: s.note, maxlength: 300, placeholder: 'e.g. half of it, at work, from the cafe', autocomplete: 'off', 'aria-label': 'Note', oninput: (e) => { s.note = e.target.value; } });
+    const noteInput = growField({ value: s.note, maxlength: 300, placeholder: 'e.g. half of it, at work, from the cafe', autocomplete: 'off', 'aria-label': 'Note', oninput: (e) => { s.note = e.target.value; } });
 
-    const save = async () => {
-      const q = parseQty(qtyInput.value) || s.qty;
-      if (!(q > 0)) { err.textContent = 'Enter an amount, like 1, ½ or 2.5.'; qtyInput.focus(); return; }
+    const save = once(async () => {
+      await Promise.all([wheel.settled(), openWheel?.settled()]);
+      const q = s.qty;
+      if (!(q > 0)) { err.textContent = 'Spin the wheel to an amount above 0.'; return false; }
+      const empty = [...s.addons.values()].find(a => !(a.qty > 0));
+      if (empty) { err.textContent = `Pick an amount above 0 for ${empty.food.name}, or remove it with ✕.`; return false; }
       const name = (s.name || '').trim();
-      if (!name) { err.textContent = 'Give it a name.'; nameInput?.focus(); return; }
+      if (!name) { err.textContent = 'Give it a name.'; nameInput?.focus(); return false; }
       const time = /^\d{2}:\d{2}$/.test(s.time) ? s.time : nowTime();
       if (editing) {
         const next = { ...entry, name, qty: q, unit: s.unit, meal: s.meal, day: s.day, time, note: s.note.trim(), updatedAt: new Date().toISOString() };
@@ -427,34 +440,29 @@ function logSheet({ food, ctx = {}, entry = null }) {
           if (s.photo) { next.photoId = L.newId('p'); await DB.putPhoto({ id: next.photoId, data: s.photo }); }
         }
         await DB.putEntry(next);
-        // Keep its add-ons with it when the meal, day or time moves.
-        if (next.meal !== entry.meal || next.day !== entry.day || next.time !== entry.time) {
-          const kids = (await DB.entriesForDay(entry.day)).filter(x => x.addonOf === entry.id);
-          for (const k of kids) await DB.putEntry({ ...k, meal: next.meal, day: next.day, time: next.time, updatedAt: next.updatedAt });
-        }
+        const removed = await saveExtras(next, entry, extras, [...s.addons.values()]);
         if (next.foodId && (next.qty !== entry.qty || next.unit !== entry.unit) && state.usage[next.foodId]) {
           state.usage = { ...state.usage, [next.foodId]: { ...state.usage[next.foodId], qty: next.qty, unit: next.unit } };
-          await DB.setKV('usage', state.usage);
         }
-        toast('Saved');
+        await DB.setKV('usage', state.usage);
+        updateBadge();
+        if (removed.length) toast(`Saved · removed ${removed.map(r => r.entry.name.toLowerCase()).join(', ')}`, { actions: [{ label: 'Undo', run: async () => { for (const r of removed) await DB.restoreEntry(r); updateBadge(); refresh(); } }] });
+        else toast('Saved');
       } else {
         await logEntry({ food, name, emoji: food.emoji, qty: q, unit: s.unit, meal: s.meal, day: s.day, time, note: s.note.trim(), photo: s.photoChanged ? s.photo : null, addons: [...s.addons.values()], remember: true });
       }
       close(true);
-    };
+      return true;
+    });
 
-    drawUnits(); drawQuick(); setQty(s.qty); drawMeals(); drawPhoto();
-    if (!editing) drawAddons();
+    drawUnits(); showQty(); drawMeals(); drawPhoto();
+    if (!parent) drawAddons();
 
     return h('form', { class: 'log-form', onsubmit: (e) => { e.preventDefault(); save(); } },
       h('div', { class: 'log-food' }, h('span', { class: 'log-emoji', 'aria-hidden': 'true' }, food.emoji || entry?.emoji || '🍽️'),
         nameInput || h('div', { class: 'log-name' }, food.name)),
-      h('div', { class: 'qty-row' },
-        h('button', { type: 'button', class: 'round-btn', 'aria-label': 'Less', onclick: () => setQty(Math.max(stepFor(s.unit), (parseQty(qtyInput.value) || s.qty) - stepFor(s.unit))) }, '−'),
-        h('div', { class: 'qty-box' }, qtyInput, unitWord),
-        h('button', { type: 'button', class: 'round-btn', 'aria-label': 'More', onclick: () => setQty((parseQty(qtyInput.value) || s.qty) + stepFor(s.unit)) }, '+')),
+      wheel.el,
       hint,
-      quick,
       h('div', { class: 'label' }, 'Portion'), unitChips, moreUnits, handBox,
       addonSection,
       h('div', { class: 'label' }, 'Meal'), mealChips,
@@ -478,11 +486,42 @@ function logSheet({ food, ctx = {}, entry = null }) {
   }).then(v => { if (v) refresh(); return !!v; });
 }
 
+/**
+ * After an entry is edited: moves its extras along with it, saves changed amounts, logs the
+ * new ones and deletes the ones taken off (returned, for Undo). Extras that didn't change
+ * aren't written again, and only the newest entry of a food sets its "Same as last time".
+ */
+async function saveExtras(next, before, had, now) {
+  const keep = new Set(now.filter(a => a.entry).map(a => a.entry.id));
+  const gone = had.filter(x => !keep.has(x.id));
+  const moved = next.meal !== before.meal || next.day !== before.day || next.time !== before.time;
+  let changed = gone.length > 0;
+  const removed = [];
+  for (const x of gone) removed.push(await DB.deleteEntry(x.id));
+  for (const a of now) {
+    if (!a.entry) {
+      await saveEntry({ food: a.food, qty: a.qty, unit: a.unit, meal: next.meal, day: next.day, time: next.time, note: `with ${next.name.toLowerCase()}`, addonOf: next.id });
+      changed = true;
+      continue;
+    }
+    const newAmount = a.qty !== a.entry.qty || a.unit !== a.entry.unit;
+    if (!newAmount && !moved) continue;
+    changed ||= newAmount;
+    await DB.putEntry({ ...a.entry, qty: a.qty, unit: a.unit, ...(moved ? { meal: next.meal, day: next.day, time: next.time } : {}), updatedAt: next.updatedAt });
+  }
+  const known = now.filter(a => state.byId.has(a.food.id));
+  const newer = (e) => e.id !== next.id && e.foodId === next.foodId && !e.addonOf && `${e.day} ${e.time}` > `${next.day} ${next.time}`;
+  if (changed && next.foodId && known.length && !(await DB.allEntries()).some(newer)) state.usage = L.rememberAddons(state.usage, next.foodId, known.map(a => ({ id: a.food.id, qty: a.qty, unit: a.unit })));
+  return removed;
+}
+
 async function editEntry(id) {
   const entry = await DB.getEntry(id);
   if (!entry) { toast('That entry was removed.'); return; }
   const food = state.byId.get(entry.foodId) || { id: entry.foodId || 'adhoc', name: entry.name, emoji: entry.emoji, units: ['serving', 'piece', 'cup', 'oz', 'g'], adhoc: !entry.foodId };
-  return logSheet({ food, entry });
+  const sameDay = await DB.entriesForDay(entry.day);
+  const parent = entry.addonOf ? (await DB.getEntry(entry.addonOf)) || null : null; // it may be on another day
+  return logSheet({ food, entry, parent, extras: sameDay.filter(x => x.addonOf === entry.id) });
 }
 
 function adhocFood(name) {
@@ -514,7 +553,7 @@ function foodEditor(food = null, { name = '' } = {}) {
       drawUnits();
     } }, u)));
     drawPalette(); drawUnits();
-    const save = async () => {
+    const save = once(async () => {
       const nm = s.name.trim();
       if (!nm) { err.textContent = 'Give it a name.'; return; }
       if (!s.units.length) { err.textContent = 'Pick at least one portion.'; return; }
@@ -527,10 +566,10 @@ function foodEditor(food = null, { name = '' } = {}) {
       await DB.putFood(saved);
       setCustomFoods([...state.custom.filter(f => f.id !== saved.id), saved]);
       close(saved);
-    };
+    });
     return h('form', { class: 'log-form', onsubmit: (e) => { e.preventDefault(); save(); } },
       h('div', { class: 'log-food' }, emojiBtn,
-        h('input', { class: 'field', type: 'text', value: s.name, maxlength: 80, autocomplete: 'off', 'aria-label': 'Name', placeholder: 'Name', oninput: (e) => { s.name = e.target.value; } })),
+        growField({ value: s.name, maxlength: 80, autocomplete: 'off', 'aria-label': 'Name', placeholder: 'Name', oninput: (e) => { s.name = e.target.value; } })),
       h('div', { class: 'label' }, 'Icon'), palette,
       h('label', { class: 'mini' }, h('span', null, 'Kind of food'),
         h('select', { class: 'field', value: s.cat, onchange: (e) => { s.cat = e.target.value; } }, CATEGORIES.map(c => h('option', { value: c.id }, `${c.emoji} ${c.name}`)))),
@@ -740,12 +779,15 @@ async function dayView(day) {
 /** Puts each add-on right after the food it went on (they share a time, so they're close already). */
 function nestAddons(list) {
   const ids = new Set(list.map(e => e.id));
-  const out = [];
-  for (const e of list) {
-    if (e.addonOf && ids.has(e.addonOf)) continue;
-    out.push(e, ...list.filter(x => x.addonOf === e.id));
-  }
-  return out;
+  const out = new Set();
+  const add = (e) => {
+    if (out.has(e)) return;
+    out.add(e);
+    for (const x of list) if (x.addonOf === e.id) add(x); // at any depth, so no entry goes missing
+  };
+  for (const e of list) if (!(e.addonOf && ids.has(e.addonOf))) add(e);
+  for (const e of list) add(e);
+  return [...out];
 }
 
 function entryRow(e, toggleDone, { addon = false, convert = false } = {}) {
@@ -800,7 +842,7 @@ async function saveMealFrom(list, meal) {
 /** A tiny sheet that asks for a name. Resolves with the trimmed name or null. */
 function nameSheet(title, value, help = '') {
   return openSheet(title, (close) => {
-    const input = h('input', { class: 'field', type: 'text', value, maxlength: 60, autocomplete: 'off', 'aria-label': 'Name' });
+    const input = growField({ value, maxlength: 60, autocomplete: 'off', 'aria-label': 'Name' });
     const err = h('p', { class: 'form-error', role: 'alert' });
     return h('form', { class: 'log-form', onsubmit: (e) => { e.preventDefault(); const v = input.value.trim(); if (!v) { err.textContent = 'Give it a name.'; return; } close(v); } },
       help ? h('p', { class: 'muted' }, help) : null,
@@ -825,7 +867,7 @@ function mealSheet(m, ctx = {}) {
       h('span', { class: 'addon-name' }, it.name),
       h('span', { class: 'muted' }, formatAmount(it.qty, it.unit)))));
     drawMeals(); count();
-    const save = async () => {
+    const save = once(async () => {
       const time = /^\d{2}:\d{2}$/.test(s.time) ? s.time : nowTime();
       const made = [];
       let main = null; // add-ons (salt, oil…) stay linked to the food before them
@@ -842,7 +884,7 @@ function mealSheet(m, ctx = {}) {
       updateBadge();
       close(true);
       toast(`Logged ${m.name} (${made.length} ${made.length === 1 ? 'item' : 'items'}) · ${L.MEAL_BY_ID[s.meal].name}`, { actions: [{ label: 'Undo', run: async () => { for (const e of made) await DB.deleteEntry(e.id); updateBadge(); toast('Removed'); refresh(); } }] });
-    };
+    });
     return h('form', { class: 'log-form', onsubmit: (e) => { e.preventDefault(); save(); } },
       h('p', { class: 'muted' }, 'Untick anything you didn’t have this time. Change amounts afterwards on the Today screen.'),
       h('ul', { class: 'meal-items' }, rows),

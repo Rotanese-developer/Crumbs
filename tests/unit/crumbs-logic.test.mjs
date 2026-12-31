@@ -70,6 +70,16 @@ test('search: names, plurals, aliases, multiple words and one-letter typos', () 
   assert.deepEqual(L.searchFoods('zzzzqqq', FOODS), []);
 });
 
+test('search: typo guesses only when nothing really matches; extras search puts add-ons first', () => {
+  assert.deepEqual(names(L.searchFoods('cool', FOODS)), ['Whipped cream']);
+  for (const [typo, want] of [['chese', /cheese/i], ['brocoli', /broccoli/i], ['cofee', /coffee/i], ['banna', /banana/i]]) {
+    const hit = names(L.searchFoods(typo, FOODS));
+    assert.ok(hit.length && want.test(hit[0]), `${typo} → ${hit.slice(0, 3)}`);
+  }
+  const extra = names(L.searchFoods('chili', FOODS, {}, 24, { prefer: L.EXTRA_CATS }));
+  assert.ok(['Chili powder', 'Chili crisp'].includes(extra[0]), extra.slice(0, 3).join());
+});
+
 test('search: your often-logged and own foods rank higher', () => {
   const plain = names(L.searchFoods('apple', FOODS));
   const target = plain.find(n => n !== 'Apple' && /apple/i.test(n));
@@ -212,7 +222,8 @@ test('add-ons: every suggested id is a real food, and each kind of food gets a f
   }
   assert.equal(L.addonGroupFor(F('poultry.chicken-breast')), 'poultry');
   assert.equal(L.addonGroupFor(F('drinks.black-coffee')), 'coffee');
-  assert.equal(L.addonGroupFor(F('drinks.orange-juice')), null);
+  assert.equal(L.addonGroupFor(F('drinks.orange-juice')), 'drink');
+  assert.equal(L.addonGroupFor(F('filipino.sisig')), 'filipino');
   assert.equal(L.addonGroupFor(F('seasonings.salt')), null);
   assert.equal(L.addonGroupFor(F('sweets.milk-chocolate')), null);
   assert.equal(L.addonGroupFor(F('fastfood.pepperoni-pizza')), 'pizza');
@@ -232,7 +243,8 @@ test('add-ons: last time first, then the usual suspects nudged by how often you 
   };
   const next = L.addonSuggestions(chicken, byIdAll, usage, 3).map(f => f.id);
   assert.deepEqual(next, ['seasonings.smoked-paprika', 'sauces.ranch-dressing', 'seasonings.salt']);
-  assert.deepEqual(L.addonSuggestions(F('drinks.water'), byIdAll, {}), []);
+  assert.deepEqual(L.addonSuggestions(F('sweets.milk-chocolate'), byIdAll, {}), []);
+  assert.ok(L.addonSuggestions(F('drinks.water'), byIdAll, {}).some(f => f.id === 'seasonings.lemon-juice'));
   // Portions: last time on this food, else your last portion of the add-on, else 1 of its first unit.
   assert.deepEqual(L.addonPortion(F('seasonings.smoked-paprika'), 'poultry.chicken-breast', usage), { qty: 0.5, unit: 'tsp' });
   assert.deepEqual(L.addonPortion(F('sauces.ranch-dressing'), 'poultry.chicken-breast', usage), { qty: 2, unit: 'tbsp' });

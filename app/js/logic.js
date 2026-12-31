@@ -132,18 +132,18 @@ function index(food) {
 /**
  * Ranks foods for a search box. Every typed word must match the start of a word in the
  * name or aliases (or, for words of 4+ letters, match with one typo). Foods you log often
- * rank higher. Returns [] for an empty query.
+ * rank higher, and so do foods in the `prefer` categories. Returns [] for an empty query.
  */
-export function searchFoods(query, foods, usage = {}, limit = 80) {
+export function searchFoods(query, foods, usage = {}, limit = 80, { prefer = null } = {}) {
   const q = normalize(query);
   if (!q) return [];
   const qWords = q.split(' ').filter(Boolean).map(singular);
-  const scored = [];
+  const scored = [], typos = [];
   for (const f of foods) {
     const ix = index(f);
     // Best to worst: the name itself, a whole alias, the start of the name, every word in the
     // name, the start of an alias, words spread over name and aliases, one-letter typos.
-    let score = 0;
+    let score = 0, typo = false;
     // Typing a whole alias ("coffee" for Black coffee, "pepper" for Black pepper) beats a longer
     // name that merely starts with it (Coffee cake, Pepper jack, Pepperoni).
     if (ix.name === q) score = 120;
@@ -155,7 +155,8 @@ export function searchFoods(query, foods, usage = {}, limit = 80) {
       for (const w of qWords) {
         if (ix.nameWords.some(n => n.startsWith(w))) { inName++; continue; }
         if (ix.aliasWords.some(n => n.startsWith(w))) continue;
-        if (w.length >= 4 && [...ix.nameWords, ...ix.aliasWords].some(n => within1(n, w))) { fuzzy++; continue; }
+        if (w.length >= 4 && ix.nameWords.some(n => within1(n, w))) { inName++; fuzzy++; continue; }
+        if (w.length >= 4 && ix.aliasWords.some(n => within1(n, w))) { fuzzy++; continue; }
         ok = false; break;
       }
       if (!ok) continue;
@@ -163,12 +164,16 @@ export function searchFoods(query, foods, usage = {}, limit = 80) {
       else if (ix.aliasText.some(a => a.startsWith(q))) score = 62;
       else score = 45;
       score -= fuzzy * 25;
+      typo = fuzzy > 0;
     }
     const u = usage[f.id];
     if (u) score += Math.min(25, u.count * 3);
     if (f.custom) score += 5;
-    scored.push([score, f]);
+    if (prefer?.has(f.cat)) score += 30;
+    (typo ? typos : scored).push([score, f]);
   }
+  // Typo guesses are for when nothing really matches: "cool" is Cool Whip, not "cook".
+  if (!scored.length) scored.push(...typos);
   scored.sort((a, b) => b[0] - a[0] || a[1].name.length - b[1].name.length || a[1].name.localeCompare(b[1].name));
   return scored.slice(0, limit).map(s => s[1]);
 }
@@ -198,6 +203,9 @@ export function bumpUsage(usage, foodId, { qty, unit, at = Date.now() }) {
 /** Categories that are usually *on* something else; they're offered as add-ons, not as "usual" tiles. */
 export const ADDON_CATS = new Set(['seasonings', 'sauces', 'fats']);
 
+/** What the "Anything on it or with it?" search puts first: add-ons, plus milk, cream and cheese. */
+export const EXTRA_CATS = new Set([...ADDON_CATS, 'dairy']);
+
 const S = (x) => x.split(' ').map(id => id.replace(/^s:/, 'seasonings.').replace(/^f:/, 'fats.').replace(/^sa:/, 'sauces.').replace(/^d:/, 'dairy.').replace(/^v:/, 'veg.').replace(/^fr:/, 'fruit.').replace(/^n:/, 'nuts.'));
 
 /** Add-on suggestions by kind of food, most likely first. Ids are checked by the unit tests. */
@@ -213,6 +221,9 @@ export const ADDON_GROUPS = {
   bread:     S('f:butter n:peanut-butter f:jam d:cream-cheese f:honey f:plant-butter f:olive-oil fr:avocado'),
   breakfast: S('d:2-milk f:brown-sugar f:maple-syrup f:pancake-syrup f:honey s:cinnamon f:butter fr:blueberries fr:banana n:peanut-butter d:whipped-cream'),
   coffee:    S('d:coffee-creamer d:half-and-half d:2-milk d:oat-milk f:sugar f:sweetener-packet f:honey d:whipped-cream'),
+  drink:     S('f:sugar f:honey s:lemon-juice s:lime-juice f:sweetener-packet d:2-milk d:whipped-cream s:salt'),
+  filipino:  S('sa:soy-sauce sa:spiced-vinegar s:calamansi sa:fish-sauce sa:banana-ketchup sa:bagoong s:salt sa:sweet-chili-sauce'),
+  pacific:   S('sa:fina-denne sa:soy-sauce s:lemon-juice s:salt sa:hot-sauce f:butter f:sugar sa:ketchup'),
   salad:     S('sa:ranch-dressing sa:caesar-dressing sa:italian-dressing sa:balsamic-vinaigrette f:olive-oil sa:croutons d:shredded-cheese d:parmesan sa:bacon-bits s:salt s:black-pepper s:lemon-juice'),
   fastfood:  S('sa:ketchup sa:mustard sa:mayonnaise d:american-cheese v:pickles sa:hot-sauce sa:ranch-dressing sa:bbq-sauce v:lettuce v:tomato v:onion'),
   pizza:     S('d:parmesan s:red-pepper-flakes sa:ranch-dressing s:oregano s:garlic-powder sa:hot-sauce'),
@@ -227,15 +238,16 @@ export const ADDON_GROUPS = {
   yogurt:    S('f:honey breakfast.granola fr:blueberries fr:strawberries s:cinnamon f:maple-syrup'),
 };
 
-const NO_ADDONS = new Set(['seasonings', 'sauces', 'fats', 'alcohol', 'sweets', 'supplements', 'nuts']);
+const NO_ADDONS = new Set(['seasonings', 'sauces', 'fats', 'sweets', 'supplements', 'nuts']);
 const COFFEE_RE = /\b(coffee|tea|latte|cappuccino|espresso|americano|mocha|chai|matcha|cold brew)\b/;
 
-/** Which add-on list fits a food (or null for foods that rarely get extras: drinks, candy…). */
+/** Which add-on list fits a food (or null for foods that rarely get extras: candy, nuts, sauces…). */
 export function addonGroupFor(food) {
   if (!food) return null;
   const name = normalize(food.name);
   if (NO_ADDONS.has(food.cat)) return null;
-  if (food.cat === 'drinks') return COFFEE_RE.test(name) ? 'coffee' : null;
+  if (food.cat === 'drinks') return COFFEE_RE.test(name) ? 'coffee' : 'drink';
+  if (food.cat === 'alcohol') return 'drink';
   if (/\bpizza\b/.test(name)) return 'pizza';
   if (/\bsalad\b/.test(name)) return 'salad';
   if (food.cat === 'dairy') return /yogurt|cottage|parfait/.test(name) ? 'yogurt' : null;

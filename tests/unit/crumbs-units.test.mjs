@@ -1,7 +1,7 @@
 // Portions: plural words, fractions, typed amounts, quick picks and +/- steps.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { altAmount, portionHint, handOptions, HAND_GUIDE, unitLabel, formatQty, formatAmount, quickAmounts, stepFor, parseQty } from '../../app/js/units.js';
+import { altAmount, portionHint, handOptions, HAND_GUIDE, unitLabel, formatQty, formatAmount, AMOUNT_FRACTIONS, isFraction, toFraction, isMetric } from '../../app/js/units.js';
 
 test('unitLabel: plurals read naturally', () => {
   assert.equal(unitLabel('slice', 1), 'slice');
@@ -31,25 +31,27 @@ test('formatQty and formatAmount use kitchen fractions', () => {
   assert.equal(formatAmount(6, 'oz'), '6 oz');
 });
 
-test('parseQty understands what people type', () => {
-  assert.equal(parseQty('2'), 2);
-  assert.equal(parseQty('1 1/2'), 1.5);
-  assert.equal(parseQty('3/4'), 0.75);
-  assert.equal(parseQty('1½'), 1.5);
-  assert.equal(parseQty('½'), 0.5);
-  assert.equal(parseQty('.5'), 0.5);
-  assert.equal(parseQty('2,5'), 2.5);
-  assert.equal(parseQty(' 3 '), 3);
-  for (const bad of ['', 'abc', '0', '-1', '1/0', '2x', null]) assert.equal(parseQty(bad), null, `"${bad}"`);
+test('every wheel fraction reads back as itself after saving', () => {
+  assert.deepEqual(AMOUNT_FRACTIONS.map(f => f[1]), ['–', '⅛', '¼', '⅓', '⅜', '½', '⅝', '⅔', '¾', '⅞']);
+  for (const [v, text] of AMOUNT_FRACTIONS.slice(1)) for (const whole of [0, 1, 27]) {
+    const saved = Math.round((whole + v) * 1000) / 1000;
+    assert.equal(formatQty(saved), (whole || '') + text);
+    assert.ok(isFraction(saved));
+    assert.equal(toFraction(saved), saved);
+  }
+  assert.equal(formatQty(0.33), '⅓', 'older amounts typed as 0.33');
+  for (const [q, text] of [[0.13, '0.13'], [0.38, '0.38'], [2.4, '2.4'], [0.99, '0.99']]) {
+    assert.equal(formatQty(q), text);
+    assert.equal(isFraction(q), false);
+  }
 });
 
-test('quick amounts and steps fit the unit', () => {
-  assert.deepEqual(quickAmounts('g'), [25, 50, 100, 150, 200, 250]);
-  assert.deepEqual(quickAmounts('oz'), [1, 2, 3, 4, 6, 8]);
-  assert.ok(quickAmounts('slice').includes(0.5));
-  assert.equal(stepFor('g'), 10);
-  assert.equal(stepFor('slice'), 0.5);
-  assert.equal(stepFor('lb'), 0.25);
+test('toFraction picks the nearest, carries over, and never gives 0', () => {
+  assert.equal(toFraction(2.4), 2.375);
+  assert.equal(toFraction(0.96), 1);
+  assert.equal(toFraction(3.02), 3);
+  assert.equal(toFraction(0.02), 0.125);
+  assert.deepEqual(['g', 'ml', 'oz', 'cup'].map(isMetric), [true, true, false, false]);
 });
 
 test('altAmount converts for MyFitnessPal (oz ↔ g, fl oz ↔ ml, cups, tbsp)', () => {

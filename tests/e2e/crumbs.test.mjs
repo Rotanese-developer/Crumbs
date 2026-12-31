@@ -10,10 +10,28 @@ import { fakeGitHub } from '../helpers/fake-github.mjs';
 
 const sheet = 'dialog.sheet[open]';
 
+/** Spins an amount wheel to a value the way a thumb does: by scrolling each column. */
+async function spin(page, qty, { label = 'Amount', mode = null } = {}) {
+  const wheel = page.locator(`${sheet} .wheel[aria-label="${label}"]`);
+  const frac = { 0: 0, 0.125: 1, 0.25: 2, 0.333: 3, 0.375: 4, 0.5: 5, 0.625: 6, 0.667: 7, 0.75: 8, 0.875: 9 };
+  const rest = Math.round((qty % 1) * 1000) / 1000;
+  const want = mode || (rest in frac ? 'FRAC' : 'DEC');
+  await wheel.locator('.wheel-mode-btn', { hasText: want }).click();
+  const cols = await wheel.locator('.wheel-col').count();
+  const whole = Math.floor(qty), cents = Math.round(rest * 100);
+  const rows = [...(cols - (want === 'DEC' ? 2 : 1) === 3 ? [Math.floor(whole / 100), Math.floor(whole / 10) % 10, whole % 10] : [whole]),
+    ...(want === 'DEC' ? [Math.floor(cents / 10), cents % 10] : [frac[rest]])];
+  for (const [i, row] of rows.entries()) {
+    const col = wheel.locator('.wheel-col').nth(i);
+    await col.evaluate((el, top) => { el.scrollTop = top; }, row * 40);
+    await page.waitForFunction(([el, r]) => el.getAttribute('aria-valuenow') === String(r), [await col.elementHandle(), row]);
+  }
+}
+
 async function logFromSheet(page, { qty, unit, meal } = {}) {
   await page.waitForSelector(sheet);
   if (unit) await page.locator(`${sheet} .chip`, { hasText: new RegExp(`^${unit}$`) }).first().click();
-  if (qty != null) await page.fill(`${sheet} .qty-input`, String(qty));
+  if (qty != null) await spin(page, Number(qty));
   if (meal) await page.locator(`${sheet} .seg-btn`, { hasText: meal }).click();
   await page.locator(`${sheet} button[type=submit]`).click();
   await page.waitForSelector(sheet, { state: 'detached' });
@@ -49,11 +67,11 @@ test('Crumbs: log food, check it off for MyFitnessPal, memory check', async (t) 
       await page.waitForFunction(() => location.hash.includes('cat=fruit'));
       await page.locator('.tile', { hasText: /^🍌Banana$/ }).click();
       await page.waitForSelector(sheet);
-      assert.equal(await page.inputValue(`${sheet} .qty-input`), '1');
+      assert.equal(await page.textContent(`${sheet} .qty-out`), '1');
       assert.equal(await page.textContent(`${sheet} .qty-unit`), 'piece');
       assert.equal(await page.getAttribute(`${sheet} .seg-btn[aria-pressed="true"]`, 'aria-pressed'), 'true');
       assert.match(await page.textContent(`${sheet} .seg-btn[aria-pressed="true"]`), /Lunch/);
-      await page.locator(`${sheet} .chip`, { hasText: /^½$/ }).click();
+      await spin(page, 0.5);
       await page.locator(`${sheet} button[type=submit]`).click();
       await page.waitForSelector('.toast:has-text("Logged")');
       assert.match(await page.textContent('.toast'), /Logged ½ piece Banana · Lunch/);
@@ -72,7 +90,7 @@ test('Crumbs: log food, check it off for MyFitnessPal, memory check', async (t) 
       });
     });
 
-    await t.test('search with a typo, change unit to oz and type an amount', async () => {
+    await t.test('search with a typo, change unit to oz and spin the wheel', async () => {
       await nav(page, '#/add', '.search');
       await page.fill('.search', 'chiken brest');
       await page.locator('.results .tile', { hasText: 'Chicken breast' }).first().click();
@@ -97,7 +115,7 @@ test('Crumbs: log food, check it off for MyFitnessPal, memory check', async (t) 
       await page.fill('.search', "grandma's lasagna rolls");
       await page.locator('.typed button', { hasText: /as typed/ }).click();
       await page.waitForSelector(sheet);
-      assert.equal(await page.inputValue(`${sheet} input[aria-label="Food name"]`), "Grandma's lasagna rolls");
+      assert.equal(await page.inputValue(`${sheet} [aria-label="Food name"]`), "Grandma's lasagna rolls");
       assert.equal(await page.textContent(`${sheet} .log-emoji`), '🍝', 'icon borrowed from Lasagna');
       await logFromSheet(page, { meal: 'Dinner' });
       const e = (await entries(page)).at(-1);
@@ -115,7 +133,7 @@ test('Crumbs: log food, check it off for MyFitnessPal, memory check', async (t) 
       await page.selectOption(`${sheet} select`, 'snacks');
       await page.locator(`${sheet} button[type=submit]`).click();
       // Saving opens its portion sheet straight away.
-      await page.waitForSelector(`${sheet} .qty-input`);
+      await page.waitForSelector(`${sheet} .qty-out`);
       await logFromSheet(page, { qty: '3', unit: 'piece' });
       const e = (await entries(page)).at(-1);
       assert.equal(e.name, 'Protein cookie dough bites');
@@ -140,8 +158,8 @@ test('Crumbs: log food, check it off for MyFitnessPal, memory check', async (t) 
       assert.equal((await entries(page)).length, before + 1);
       // Change on the message opens it to adjust.
       await page.locator('.toast-act', { hasText: 'Change' }).click();
-      await page.waitForSelector(`${sheet} .qty-input`);
-      await page.fill(`${sheet} .qty-input`, '4');
+      await page.waitForSelector(`${sheet} .qty-out`);
+      await spin(page, 4);
       await page.locator(`${sheet} button[type=submit]`).click();
       await page.waitForSelector(sheet, { state: 'detached' });
       assert.equal((await entries(page)).at(-1).qty, 4);
@@ -161,9 +179,9 @@ test('Crumbs: log food, check it off for MyFitnessPal, memory check', async (t) 
       await page.waitForSelector('.entry.done:has-text("Iced tea")');
       // Edit
       await page.locator('.entry', { hasText: "Grandma's lasagna rolls" }).locator('.entry-main').click();
-      await page.waitForSelector(`${sheet} .qty-input`);
-      await page.fill(`${sheet} .qty-input`, '1 1/2');
-      await page.fill(`${sheet} input[aria-label="Note"]`, 'with garlic bread');
+      await page.waitForSelector(`${sheet} .qty-out`);
+      await spin(page, 1.5);
+      await page.fill(`${sheet} [aria-label="Note"]`, 'with garlic bread');
       await page.locator(`${sheet} button[type=submit]`).click();
       await page.waitForFunction(() => /1½ servings · 12:4\d PM · with garlic bread/.test(document.querySelector('.page.day').textContent));
       // Delete, then Undo
@@ -421,7 +439,7 @@ test('Crumbs: seasonings, add-ons, hand portions, saved meals, habit hints, remi
       await nav(page, '#/add?cat=seasonings', '.grid .tile');
       assert.ok(await page.locator('.grid .tile').count() >= 50);
       await page.locator('.tile', { hasText: /^🧂Salt$/ }).click();
-      await page.waitForSelector(`${sheet} .qty-input`);
+      await page.waitForSelector(`${sheet} .qty-out`);
       assert.equal(await page.textContent(`${sheet} .qty-unit`), 'pinch');
       assert.equal(await page.locator(`${sheet} .addons`).count(), 1, 'add-on picker is there');
       await page.locator(`${sheet} button[aria-label=Close]`).click();
@@ -456,14 +474,15 @@ test('Crumbs: seasonings, add-ons, hand portions, saved meals, habit hints, remi
       await page.locator(`${sheet} .chip`, { hasText: /^oz$/ }).click();
       await page.locator(`${sheet} .chip`, { hasText: 'Use your hand' }).click();
       await page.locator(`${sheet} .hand-btn`, { hasText: 'Palm' }).click();
-      assert.equal(await page.inputValue(`${sheet} .qty-input`), '3');
+      assert.equal(await page.textContent(`${sheet} .qty-out`), '3');
       assert.equal(await page.textContent(`${sheet} .portion-hint`), '≈ 85 g · about your palm (a deck of cards)');
       await page.locator(`${sheet} .addons .chip`, { hasText: /\bSalt$/ }).click();
       await page.locator(`${sheet} .addons .chip`, { hasText: /\bOlive oil$/ }).click();
       await page.locator(`${sheet} .addons .chip`, { hasText: 'More…' }).click();
       await page.fill(`${sheet} input[aria-label="Search add-ons"]`, 'smoked papr');
       await page.locator(`${sheet} .addon-results .chip`, { hasText: 'Smoked paprika' }).click();
-      await page.locator(`${sheet} button[aria-label="More Olive oil"]`).click();
+      await page.locator(`${sheet} button[aria-label^="Olive oil amount"]`).click();
+      await spin(page, 1.5, { label: 'Olive oil amount' });
       await page.selectOption(`${sheet} select[aria-label="Smoked paprika portion"]`, 'tsp');
       assert.equal(await page.textContent(`${sheet} button[type=submit]`), 'Log it + 3 extras');
       await page.locator(`${sheet} button[type=submit]`).click();
@@ -480,7 +499,7 @@ test('Crumbs: seasonings, add-ons, hand portions, saved meals, habit hints, remi
       await page.fill('.search', 'chicken breast');
       await page.locator('.results .tile', { hasText: 'Chicken breast' }).first().click();
       await page.waitForSelector(sheet);
-      assert.equal(await page.inputValue(`${sheet} .qty-input`), '3', 'remembers 3 oz');
+      assert.equal(await page.textContent(`${sheet} .qty-out`), '3', 'remembers 3 oz');
       await page.locator(`${sheet} .chip`, { hasText: 'Same as last time' }).click();
       assert.equal(await page.textContent(`${sheet} button[type=submit]`), 'Log it + 3 extras');
       assert.equal(await page.locator(`${sheet} .addon-rows li`).count(), 3);
@@ -502,9 +521,9 @@ test('Crumbs: seasonings, add-ons, hand portions, saved meals, habit hints, remi
 
     await t.test('save the meal, then log it again the next day, unticking what you skipped', async () => {
       await page.locator('button[aria-label="Save lunch as a meal"]').click();
-      await page.waitForSelector(`${sheet} input[aria-label=Name]`);
-      assert.equal(await page.inputValue(`${sheet} input[aria-label=Name]`), 'Chicken breast');
-      await page.fill(`${sheet} input[aria-label=Name]`, 'Chicken lunch');
+      await page.waitForSelector(`${sheet} [aria-label="Name"]`);
+      assert.equal(await page.inputValue(`${sheet} [aria-label="Name"]`), 'Chicken breast');
+      await page.fill(`${sheet} [aria-label="Name"]`, 'Chicken lunch');
       await page.locator(`${sheet} button[type=submit]`).click();
       await page.waitForSelector('.toast:has-text("Saved “Chicken lunch”")');
       await setTime(new Date(2026, 2, 3, 12, 35));
@@ -618,7 +637,7 @@ test('Crumbs: seasonings, add-ons, hand portions, saved meals, habit hints, remi
     await t.test('Your foods and meals: rename and delete a saved meal', async () => {
       await nav(page, '#/foods', '.foods');
       await page.locator('button[aria-label="Rename Chicken lunch"]').click();
-      await page.fill(`${sheet} input[aria-label=Name]`, 'Gym lunch');
+      await page.fill(`${sheet} [aria-label="Name"]`, 'Gym lunch');
       await page.locator(`${sheet} button[type=submit]`).click();
       await page.waitForSelector('.food-list:has-text("Gym lunch")');
       await page.locator('button[aria-label="Delete Gym lunch"]').click();
@@ -756,6 +775,246 @@ test('Crumbs: sync to a private GitHub repository, and the browser self-test', a
       await logFromSheet(page);
       await page.waitForTimeout(5000);
       assert.equal(fake.commitCount(), commits, 'nothing synced after turning it off');
+    });
+
+    assert.deepEqual(app.errors, []);
+  } finally { await app.close(); }
+});
+
+test('Crumbs: amount wheel, extras on logged food, and nothing cut off', async (t) => {
+  const app = await openApp({ phone: true, clockTime: new Date(2026, 2, 10, 12, 40) });
+  const { page } = app;
+  page.setDefaultTimeout(8000);
+  const open = async (name) => {
+    await nav(page, '#/add', '.search');
+    await page.fill('.search', name);
+    await page.locator('.results .tile').filter({ has: page.locator(`.tile-name:text-is("${name}")`) }).click();
+    await page.waitForSelector(`${sheet} .wheel-col`);
+  };
+  const editRow = async (name) => {
+    await page.locator('.entry').filter({ has: page.locator(`.entry-name:text-is("${name}")`) }).locator('.entry-main').click();
+    await page.waitForSelector(`${sheet} .wheel-col`);
+  };
+  const save = async () => { await page.locator(`${sheet} button[type=submit]`).click(); await page.waitForSelector(sheet, { state: 'detached' }); };
+  const amount = () => page.textContent(`${sheet} .qty-out`);
+  try {
+    await t.test('the wheel is the only way to set an amount, and FRAC has every eighth and third', async () => {
+      await open('White rice');
+      assert.equal(await page.locator(`${sheet} .log-form input[inputmode], ${sheet} [aria-label="Quick amounts"], ${sheet} .round-btn`).count(), 0);
+      assert.deepEqual(await page.locator(`${sheet} .wheel-col`).nth(1).locator('.wheel-row').allTextContents(), ['–', '⅛', '¼', '⅓', '⅜', '½', '⅝', '⅔', '¾', '⅞']);
+      for (const [q, text] of [[0.125, '⅛'], [1.333, '1⅓'], [2.375, '2⅜'], [0.625, '⅝'], [3.667, '3⅔'], [5.875, '5⅞'], [100, '100']]) {
+        await spin(page, q);
+        assert.equal(await amount(), text);
+      }
+    });
+
+    await t.test('DEC goes to hundredths; switching keeps a fraction exact and moves a decimal to the nearest one', async () => {
+      await spin(page, 2.35);
+      assert.equal(await amount(), '2.35');
+      await page.locator(`${sheet} .wheel-mode-btn`, { hasText: 'FRAC' }).click();
+      assert.equal(await amount(), '2⅓');
+      await spin(page, 0.333);
+      await page.locator(`${sheet} .wheel-mode-btn`, { hasText: 'DEC' }).click();
+      assert.equal(await amount(), '⅓');
+      await save();
+      assert.equal((await entries(page)).at(-1).qty, 0.333);
+    });
+
+    await t.test('taps and arrow keys work; zero is refused; DEC is remembered', async () => {
+      await open('White rice');
+      assert.equal(await page.getAttribute(`${sheet} .wheel-mode-btn:text("DEC")`, 'aria-pressed'), 'true');
+      const cols = page.locator(`${sheet} .wheel-col`);
+      await spin(page, 0, { mode: 'DEC' });
+      await page.locator(`${sheet} button[type=submit]`).click();
+      await page.waitForSelector(`${sheet} .form-error:has-text("above 0")`);
+      for (const n of ['1', '2']) {
+        await cols.nth(0).locator('.wheel-row', { hasText: new RegExp(`^${n}$`) }).click();
+        assert.equal(await amount(), n, 'a tap counts at once');
+        await page.waitForTimeout(400);
+      }
+      await cols.nth(1).focus();
+      await page.keyboard.press('ArrowUp');
+      assert.equal(await amount(), '2.1');
+      await page.keyboard.press('End');
+      assert.equal(await amount(), '2.9');
+      await page.waitForTimeout(500);
+      assert.equal(await amount(), '2.9', 'the glide of the tap does not change it');
+      await save();
+      assert.equal((await entries(page)).at(-1).qty, 2.9);
+    });
+
+    await t.test('grams get a column per digit', async () => {
+      await open('White rice');
+      await page.locator(`${sheet} .chip`, { hasText: /^g$/ }).click();
+      assert.equal(await amount(), '100');
+      assert.equal(await page.locator(`${sheet} .wheel-col`).count(), 5);
+      await spin(page, 347, { mode: 'DEC' });
+      await save();
+      const e = (await entries(page)).at(-1);
+      assert.deepEqual([e.qty, e.unit], [347, 'g']);
+    });
+
+    await t.test('from Today: add extras to food, a snack and a drink that are already logged', async () => {
+      for (const name of ['Potato chips', 'Cola', 'Lumpia']) { await open(name); await save(); }
+      for (const [name, query, extra] of [['Potato chips', 'salsa', 'Salsa'], ['Cola', 'lemon juice', 'Lemon juice'], ['Lumpia', 'banana ketchup', 'Banana ketchup']]) {
+        await nav(page, '#/day', '.entry');
+        await editRow(name);
+        assert.match(await page.textContent(`${sheet} .addons`), /Anything.* with it\?/);
+        await page.locator(`${sheet} .addons .chip`, { hasText: 'More…' }).click();
+        await page.fill(`${sheet} [aria-label="Search add-ons"]`, query);
+        await page.locator(`${sheet} .addon-results .chip`, { hasText: new RegExp(`${extra}$`) }).first().click();
+        await page.locator(`${sheet} button[aria-label^="${extra} amount"]`).click();
+        await spin(page, 2.25, { label: `${extra} amount` });
+        await save();
+        const list = await entries(page), main = list.find(e => e.name === name);
+        assert.deepEqual(list.filter(e => e.addonOf === main.id).map(e => [e.name, e.qty, e.meal, e.time]), [[extra, 2.25, main.meal, main.time]]);
+      }
+    });
+
+    await t.test('from Today: change one extra, swap another, and leave an untouched one alone', async () => {
+      await nav(page, '#/day', '.entry');
+      await editRow('Lumpia');
+      await page.locator(`${sheet} .addons > .chips .chip`, { hasText: 'Soy sauce' }).click();
+      await save();
+      const kids = async () => { const l = await entries(page); const m = l.find(e => e.name === 'Lumpia'); return l.filter(e => e.addonOf === m.id); };
+      const before = await kids();
+      assert.deepEqual(before.map(e => e.name), ['Banana ketchup', 'Soy sauce']);
+      await editRow('Lumpia');
+      assert.equal(await page.locator(`${sheet} .addon-rows li`).count(), 2, 'shows what it already has');
+      await page.locator(`${sheet} button[aria-label="Remove Soy sauce"]`).click();
+      await page.locator(`${sheet} .seg-btn`, { hasText: 'Dinner' }).click();
+      await save();
+      let after = await kids();
+      assert.deepEqual(after.map(e => [e.id, e.name, e.qty, e.meal]), [[before[0].id, 'Banana ketchup', 2.25, 'dinner']]);
+      const stamp = after[0].updatedAt;
+      await editRow('Lumpia');
+      await save();
+      after = await kids();
+      assert.equal(after[0].updatedAt, stamp, 'unchanged extras are not written again');
+    });
+
+    await t.test('an extra opened by itself points to its food instead of taking extras', async () => {
+      await editRow('Banana ketchup');
+      await spin(page, 3.5);
+      assert.equal(await page.locator(`${sheet} .addons`).count(), 0);
+      await page.locator(`${sheet} button`, { hasText: 'Save and open Lumpia' }).click();
+      await page.waitForSelector(`${sheet} .addon-rows li`);
+      assert.equal(await page.textContent(`${sheet} button[aria-label^="Banana ketchup amount"]`), '3½', 'the change made first was saved');
+      await page.locator(`${sheet} button[aria-label=Close]`).click();
+      await page.waitForSelector(sheet, { state: 'detached' });
+    });
+
+    await t.test('extras: Undo a removal, keep ticks, and no entry ever goes missing from Today', async () => {
+      const put = (entry) => page.evaluate(async (e) => (await import(new URL('./js/db.js', document.baseURI).href)).putEntry(e), entry);
+      const kid = async () => (await entries(page)).find(e => e.name === 'Banana ketchup');
+      const k = await kid();
+      await put({ ...k, done: true });
+      await nav(page, '#/add'); await nav(page, '#/day', '.entry');
+      await editRow('Lumpia');
+      const same = page.locator(`${sheet} .chip`, { hasText: 'Same as last time' });
+      await page.locator(`${sheet} button[aria-label="Remove Banana ketchup"]`).click();
+      await same.click();
+      await save();
+      assert.deepEqual([(await kid()).id, (await kid()).done], [k.id, true], 'taking it off and putting it back keeps its tick');
+      await editRow('Lumpia');
+      await page.locator(`${sheet} button[aria-label="Remove Banana ketchup"]`).click();
+      await save();
+      await page.waitForSelector('.toast:has-text("removed banana ketchup")');
+      assert.equal(await kid(), undefined);
+      await page.locator('.toast-act', { hasText: 'Undo' }).click();
+      await page.waitForSelector('.entry.addon:has-text("Banana ketchup")');
+      await put({ ...await kid(), id: 'e-deep', name: 'Extra of an extra', addonOf: k.id });
+      await nav(page, '#/add'); await nav(page, '#/day', '.entry');
+      assert.equal(await page.locator('.entry').count(), (await entries(page)).length);
+      await page.evaluate(async () => (await import(new URL('./js/db.js', document.baseURI).href)).deleteEntry('e-deep'));
+    });
+
+    await t.test('on a short screen the extras question shows at once, and an opened wheel is in view', async () => {
+      await nav(page, '#/add'); await nav(page, '#/day', '.entry');
+      await page.setViewportSize({ width: 390, height: 660 });
+      await editRow('Lumpia');
+      const inView = (sel) => page.evaluate(([d, q]) => { const b = document.querySelector(`${d} ${q}`).getBoundingClientRect(); return b.top >= 0 && b.bottom <= document.querySelector(`${d} .sheet-actions`).getBoundingClientRect().top; }, [sheet, sel]);
+      assert.ok(await inView('.addons .label'), 'question is above the Save bar');
+      await page.locator(`${sheet} .addon-amt`).first().click();
+      await page.waitForTimeout(100);
+      assert.ok(await inView('.addon-rows .wheel-drum'), 'wheel is above the Save bar');
+      await page.locator(`${sheet} button[aria-label=Close]`).click();
+    });
+
+    await t.test('editing an old entry leaves "Same as last time" alone', async () => {
+      await page.evaluate(async () => {
+        const DB = await import(new URL('./js/db.js', document.baseURI).href);
+        const e = (await DB.allEntries()).find(x => x.name === 'Lumpia');
+        await DB.putEntry({ ...e, id: 'e-old', day: '2026-02-01' });
+      });
+      await nav(page, '#/day/2026-02-01', '.entry');
+      await editRow('Lumpia');
+      await page.locator(`${sheet} .addons > .chips .chip`, { hasText: 'Sriracha' }).click();
+      await save();
+      const last = await page.evaluate(async () => (await (await import(new URL('./js/db.js', document.baseURI).href)).getKV('usage'))['asian.lumpia'].addons.map(a => a.id));
+      assert.deepEqual(last, ['sauces.banana-ketchup']);
+    });
+
+    await t.test('a double tap on Log it or Save counts once', async () => {
+      const twice = () => page.evaluate((s) => { const b = document.querySelector(`${s} button[type=submit]`); b.click(); b.click(); }, sheet);
+      const n = (await entries(page)).length;
+      await open('Bagel');
+      await twice();
+      await page.waitForSelector(sheet, { state: 'detached' });
+      assert.equal((await entries(page)).length, n + 1);
+      await nav(page, '#/day', '.entry');
+      await editRow('Bagel');
+      await page.locator(`${sheet} .addons > .chips .chip`).first().click();
+      await twice();
+      await page.waitForSelector(sheet, { state: 'detached' });
+      await page.waitForTimeout(200);
+      assert.equal((await entries(page)).length, n + 2);
+    });
+
+    await t.test('extras search: "cool" is whipped cream, nothing else', async () => {
+      await open('White rice');
+      await page.locator(`${sheet} .addons .chip`, { hasText: 'More…' }).click();
+      await page.fill(`${sheet} [aria-label="Search add-ons"]`, 'cool');
+      assert.deepEqual((await page.locator(`${sheet} .addon-results .chip`).allTextContents()).map(x => x.replace(/^\S+ /, '')), ['Whipped cream']);
+      await page.locator(`${sheet} button[aria-label=Close]`).click();
+    });
+
+    await t.test('no text is cut off on any screen, at normal and large text and on a small phone', async () => {
+      const long = 'Grandma’s slow-cooked coconut chicken with breadfruit, taro leaves and calamansi, leftovers';
+      await nav(page, '#/add', '.search');
+      await page.fill('.search', long);
+      await page.locator('.typed button', { hasText: /as typed/ }).click();
+      await page.waitForSelector(sheet);
+      await page.fill(`${sheet} [aria-label="Note"]`, 'half of it at the beach barbecue with the whole family, then the other half in the car on the way home');
+      await save();
+      const cut = () => page.evaluate(async () => {
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); // text boxes size themselves on the first frame
+        return [...document.querySelectorAll('body *')].filter(el => {
+        const box = el.getBoundingClientRect(), css = getComputedStyle(el);
+        if (!box.width || !box.height || el.matches('.visually-hidden, .meal-cards *, .wheel *, svg *')) return false;
+        const text = [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) || el.matches('textarea, input:not([type=checkbox]), select');
+        return text && (box.right > innerWidth + 1 || box.left < -1 || (css.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 1) || (css.overflowY === 'hidden' && el.scrollHeight > el.clientHeight + 2));
+      }).map(el => `${el.tagName}.${el.className}: ${(el.value || el.textContent).slice(0, 50)}`);
+      });
+      for (const [width, rem] of [[390, 16], [390, 21], [320, 16]]) {
+        await page.setViewportSize({ width, height: 664 });
+        await page.addStyleTag({ content: `html { font-size: ${rem}px !important; }` });
+        const at = `at ${width}px, ${rem}px text`;
+        for (const cat of ['pacific', 'filipino', 'drinks', 'snacks', 'desserts', 'seasonings', 'dishes']) {
+          await nav(page, `#/add?cat=${cat}`, '.tile');
+          assert.deepEqual(await cut(), [], `${cat} ${at}`);
+        }
+        for (const hash of ['#/add', '#/history', '#/more', '#/review/2026-03-10', '#/day']) {
+          await nav(page, hash);
+          assert.deepEqual(await cut(), [], `${hash} ${at}`);
+        }
+        await editRow(long);
+        assert.deepEqual(await cut(), [], `edit sheet ${at}`);
+        const body = await page.$eval(`${sheet} .sheet-body`, el => [el.scrollWidth, el.clientWidth]);
+        assert.equal(body[0], body[1], `sheet does not slide sideways ${at}`);
+        await page.locator(`${sheet} button[aria-label=Close]`).click();
+        await page.waitForSelector(sheet, { state: 'detached' });
+      }
     });
 
     assert.deepEqual(app.errors, []);
